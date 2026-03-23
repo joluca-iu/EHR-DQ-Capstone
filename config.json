@@ -1,0 +1,27 @@
+{
+  "feature_space": {
+    "source": "geometry_report.json",
+    "recommendation": "pca",
+    "n_components": 15,
+    "label": "PCA-15"
+  },
+  "k": 100,
+  "metric": "manhattan",
+  "cv_mae": 0.45903,
+  "cv_mae_std": 0.05755,
+  "cohesion": 0.61282,
+  "ell": 0.6897,
+  "naive_baselines": {
+    "predict_zero": 0.58246,
+    "predict_mean": 0.6278,
+    "predict_median": 0.55004
+  },
+  "baseline_improvement_pct": 16.55,
+  "stability_note": "Bootstrap p_hat stability: mean std=0.0661  p90 std=0.1070",
+  "rationale": {
+    "feature_space": "PCA reduction recommended. Full space issues: none critical. PCA-15 captures 94.7% variance and reduces \u2113 by 0.163 (from 0.853 to 0.690 at k=100). Scree elbow at ~15 components supports this reduction.",
+    "k_metric": "Joint grid search across k=[10, 25, 50, 75, 100, 150, 200, 300, 500] \u00d7 metric=['euclidean', 'manhattan'] via 5-fold CV MAE. Chosen by reviewer after examining MAE, cohesion, stability, and \u2113 diagnostic plots. Chosen: k=100, metric=manhattan.",
+    "metric_clinical_note": "Manhattan distance treats each feature independently (sum of absolute differences). Euclidean squares differences, giving disproportionate weight to large deviations on any single feature. For a mix of binary diagnoses and continuous visit rates, manhattan avoids a single large age or visit-rate difference dominating the distance calculation.",
+    "ell_note": "\u2113=0.690 at chosen configuration \u2014 KNN searches 69.0% of each feature's range to find k=100 neighbors in PCA-15. Documented limitation of distance-based methods at this dimensionality. Group-level gap findings are more reliable than individual patient flags."
+  }
+}

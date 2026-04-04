@@ -1,0 +1,7 @@
+feature,vif,flag
+age_at_first_adult_visit,5.73,CONCERN
+visit_span_years,3.75,OK
+charlson_score,3.38,OK
+outpatient_visits_per_active_year,3.03,OK
+inpatient_visits_per_active_year,1.54,OK
+er_visits_per_active_year,1.46,OK

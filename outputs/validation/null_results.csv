@@ -1,0 +1,5 @@
+group,n,obs_mean,phat_mean,observed_gap,gap_pct_of_phat,null_mean,null_std,null_p2_5,null_p97_5,z_score,empirical_p,significant
+White,17299,0.6693,0.6134,0.0559,9.12,-0.0002,0.0049,-0.0102,0.0094,11.381,0.0,True
+Black or African American,2169,0.8649,0.6827,0.1823,26.7,-0.0,0.0186,-0.0371,0.0373,9.799,0.0,True
+Other Race,582,0.4424,0.56,-0.1176,-21.01,-0.0006,0.0371,-0.0717,0.0767,-3.153,0.0,True
+Unknown,6095,0.2455,0.4178,-0.1723,-41.25,0.0002,0.0095,-0.0186,0.0183,-18.087,0.0,True

@@ -1,0 +1,36 @@
+{
+  "n_continuous": 7,
+  "n_binary": 28,
+  "n_total": 35,
+  "high_correlation_pairs": [
+    {
+      "f1": "outpatient_visits_per_active_year",
+      "f2": "total_visits_per_active_year",
+      "r": 0.9488
+    }
+  ],
+  "recommendations": {
+    "drop": [
+      "outpatient_visits_per_active_year",
+      "total_visits_per_active_year",
+      "gender_concept_name_Unknown",
+      "race_concept_name_American Indian or Alaska Native",
+      "race_concept_name_Asian",
+      "race_concept_name_Native Hawaiian or Other Pacific Islander",
+      "race_concept_name_Non-white",
+      "aids"
+    ],
+    "review": [],
+    "transform": [
+      "inpatient_visits_per_active_year",
+      "er_visits_per_active_year"
+    ]
+  },
+  "thresholds": {
+    "nzv": 0.01,
+    "corr": 0.85,
+    "vif_concern": 5.0,
+    "vif_drop": 10.0,
+    "skew": 2.0
+  }
+}

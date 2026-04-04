@@ -1,10 +1,7 @@
 .venv/
-EDA/
-flagged_for_filtering/
-Geometry Output/
-knn_df/
-patient_summary/
 raw_data_tables/
-KNN Output/
-Tuning Output/
-violation_eda/
+outputs/chart_review/
+outputs/analysis/results
+interim/
+flagged_for_filtering/
+__pycache__/

@@ -1,0 +1,80 @@
+{
+  "validation_type": "synthetic_null",
+  "n_shuffles": 300,
+  "shuffle_type": "cohort_wide_permutation",
+  "model_config": {
+    "k": 100,
+    "metric": "manhattan",
+    "feature_space": "full (22d)"
+  },
+  "interpretation": "Cohort-wide shuffle destroys the relationship between clinical features and A1c rate while preserving the overall distribution. Groups whose observed gaps fall outside the null distribution provide evidence that the finding reflects real signal rather than a methodological artifact.",
+  "significant_groups": [
+    "White",
+    "Black or African American",
+    "Other Race",
+    "Unknown"
+  ],
+  "non_significant_groups": [],
+  "results": [
+    {
+      "group": "White",
+      "n": 17299,
+      "obs_mean": 0.6693,
+      "phat_mean": 0.6134,
+      "observed_gap": 0.0559,
+      "gap_pct_of_phat": 9.12,
+      "null_mean": -0.0002,
+      "null_std": 0.0049,
+      "null_p2_5": -0.0102,
+      "null_p97_5": 0.0094,
+      "z_score": 11.381,
+      "empirical_p": 0.0,
+      "significant": true
+    },
+    {
+      "group": "Black or African American",
+      "n": 2169,
+      "obs_mean": 0.8649,
+      "phat_mean": 0.6827,
+      "observed_gap": 0.1823,
+      "gap_pct_of_phat": 26.7,
+      "null_mean": -0.0,
+      "null_std": 0.0186,
+      "null_p2_5": -0.0371,
+      "null_p97_5": 0.0373,
+      "z_score": 9.799,
+      "empirical_p": 0.0,
+      "significant": true
+    },
+    {
+      "group": "Other Race",
+      "n": 582,
+      "obs_mean": 0.4424,
+      "phat_mean": 0.56,
+      "observed_gap": -0.1176,
+      "gap_pct_of_phat": -21.01,
+      "null_mean": -0.0006,
+      "null_std": 0.0371,
+      "null_p2_5": -0.0717,
+      "null_p97_5": 0.0767,
+      "z_score": -3.153,
+      "empirical_p": 0.0,
+      "significant": true
+    },
+    {
+      "group": "Unknown",
+      "n": 6095,
+      "obs_mean": 0.2455,
+      "phat_mean": 0.4178,
+      "observed_gap": -0.1723,
+      "gap_pct_of_phat": -41.25,
+      "null_mean": 0.0002,
+      "null_std": 0.0095,
+      "null_p2_5": -0.0186,
+      "null_p97_5": 0.0183,
+      "z_score": -18.087,
+      "empirical_p": 0.0,
+      "significant": true
+    }
+  ]
+}

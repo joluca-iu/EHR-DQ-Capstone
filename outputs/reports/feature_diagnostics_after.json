@@ -1,0 +1,22 @@
+{
+  "n_continuous": 6,
+  "n_binary": 16,
+  "n_total": 22,
+  "high_correlation_pairs": [],
+  "recommendations": {
+    "drop": [],
+    "review": [],
+    "transform": [
+      "inpatient_visits_per_active_year",
+      "outpatient_visits_per_active_year",
+      "er_visits_per_active_year"
+    ]
+  },
+  "thresholds": {
+    "nzv": 0.01,
+    "corr": 0.85,
+    "vif_concern": 5.0,
+    "vif_drop": 10.0,
+    "skew": 2.0
+  }
+}

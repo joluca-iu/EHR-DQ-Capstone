@@ -1,0 +1,5 @@
+group,chosen_gap_mean,chosen_gap_median,chosen_direction,n_stable,n_configs,stability_pct,mean_min,mean_max,median_min,median_max
+White,0.0559,-0.0938,1,12,12,100.0,0.0454,0.0597,-0.1052,-0.0757
+Black or African American,0.1823,-0.0334,1,12,12,100.0,0.1563,0.1897,-0.0438,-0.025
+Other Race,-0.1176,-0.162,-1,12,12,100.0,-0.1254,-0.1069,-0.168,-0.131
+Unknown,-0.1723,-0.1462,-1,12,12,100.0,-0.1804,-0.1675,-0.1652,-0.1302

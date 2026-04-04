@@ -1,7 +1,7 @@
 """
 geometry.py — Geometric Viability Assessment (Pre-KNN)
 =======================================================
-Run BEFORE dimensionality.py and knn_analysis.py.
+Pipeline position: STEP 5 of 8
 
 This script answers one question: is the feature space geometrically
 well-behaved enough for a distance-based method like KNN?
@@ -28,7 +28,7 @@ Inputs:
   KNN_PATH     — model-ready feature matrix (knn_df.csv)
 
 Outputs:
-  GEOMETRY_DIR/
+  outputs/geometry/
     plots/
       1_hopkins.png
       2_pca_scree.png
@@ -39,7 +39,7 @@ Outputs:
     hypercube_l_by_dimension.csv
     marginal_drops.csv
     pairwise_cv_by_dimension.csv
-  geometry_report.json        ← read by dimensionality.py
+  interim/geometry_report.json     ← read by hyperparam_tuning.py
 """
 
 import matplotlib
@@ -57,9 +57,9 @@ from sklearn.neighbors import NearestNeighbors
 warnings.filterwarnings("ignore")
 
 # ── Config ────────────────────────────────────────────────────────────────────
-KNN_PATH      = "knn_df/knn_df.csv"
-GEOMETRY_DIR  = "Geometry Output"
-REPORT_PATH   = "geometry_report.json"   # read by dimensionality.py
+KNN_PATH      = "interim/knn_df.csv"
+GEOMETRY_DIR  = "outputs/geometry"
+REPORT_PATH   = "interim/geometry_report.json"   # read by hyperparam_tuning.py
 
 RANDOM_STATE  = 42
 SAMPLE_SIZE   = 1000    # patients sampled for expensive pairwise computations
@@ -87,6 +87,7 @@ CONTINUOUS_COLS = [
 
 os.makedirs(GEOMETRY_DIR, exist_ok=True)
 os.makedirs(f"{GEOMETRY_DIR}/plots", exist_ok=True)
+os.makedirs("interim", exist_ok=True)
 
 # ── Styling ───────────────────────────────────────────────────────────────────
 BG     = "#f9f9f9"
@@ -675,7 +676,7 @@ def make_decision(n_features, n_patients,
         json.dump(report, f, indent=2)
 
     print(f"\n  ✓ Report written to {REPORT_PATH}")
-    print(f"    dimensionality.py will read this to fix the feature space.")
+    print(f"    hyperparam_tuning.py will read this to fix the feature space.")
 
     return report
 
@@ -717,7 +718,7 @@ def main():
     print(f"  Plots  → {GEOMETRY_DIR}/plots/")
     print(f"  Data   → {GEOMETRY_DIR}/*.csv")
     print(f"  Report → {REPORT_PATH}")
-    print(f"\n  Next step: run hyperparam_tuning.py (reads {REPORT_PATH})")
+    print(f"\n  Next step: hyperparam_tuning.py")
 
 
 if __name__ == "__main__":

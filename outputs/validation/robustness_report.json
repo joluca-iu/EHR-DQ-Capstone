@@ -1,0 +1,83 @@
+{
+  "validation_type": "hyperparameter_sensitivity",
+  "k_values_tested": [
+    25,
+    50,
+    75,
+    100,
+    150,
+    200
+  ],
+  "metrics_tested": [
+    "euclidean",
+    "manhattan"
+  ],
+  "n_configurations": 12,
+  "chosen_config": {
+    "k": 100,
+    "metric": "manhattan"
+  },
+  "pca_components": null,
+  "fully_stable_groups": [
+    "White",
+    "Black or African American",
+    "Other Race",
+    "Unknown"
+  ],
+  "unstable_groups": [],
+  "interpretation": "Direction stability measures the proportion of 12 configurations (k \u2208 [25, 50, 75, 100, 150, 200], metric \u2208 ['euclidean', 'manhattan']) where the sign of the group gap mean matches the chosen configuration (k=100, manhattan). Groups with 100% stability show directional findings robust to hyperparameter choice.",
+  "stability_summary": [
+    {
+      "group": "White",
+      "chosen_gap_mean": 0.0559,
+      "chosen_gap_median": -0.0938,
+      "chosen_direction": 1,
+      "n_stable": 12,
+      "n_configs": 12,
+      "stability_pct": 100.0,
+      "mean_min": 0.0454,
+      "mean_max": 0.0597,
+      "median_min": -0.1052,
+      "median_max": -0.0757
+    },
+    {
+      "group": "Black or African American",
+      "chosen_gap_mean": 0.1823,
+      "chosen_gap_median": -0.0334,
+      "chosen_direction": 1,
+      "n_stable": 12,
+      "n_configs": 12,
+      "stability_pct": 100.0,
+      "mean_min": 0.1563,
+      "mean_max": 0.1897,
+      "median_min": -0.0438,
+      "median_max": -0.025
+    },
+    {
+      "group": "Other Race",
+      "chosen_gap_mean": -0.1176,
+      "chosen_gap_median": -0.162,
+      "chosen_direction": -1,
+      "n_stable": 12,
+      "n_configs": 12,
+      "stability_pct": 100.0,
+      "mean_min": -0.1254,
+      "mean_max": -0.1069,
+      "median_min": -0.168,
+      "median_max": -0.131
+    },
+    {
+      "group": "Unknown",
+      "chosen_gap_mean": -0.1723,
+      "chosen_gap_median": -0.1462,
+      "chosen_direction": -1,
+      "n_stable": 12,
+      "n_configs": 12,
+      "stability_pct": 100.0,
+      "mean_min": -0.1804,
+      "mean_max": -0.1675,
+      "median_min": -0.1652,
+      "median_max": -0.1302
+    }
+  ]
+}

@@ -22,7 +22,7 @@ Analytical approach:
   secondary output for exploratory investigation only.
 
 Pipeline position:
-  hyperparam_tuning.py → config.json → [knn_analysis.py]
+  hyperparam_tuning.py → interim/model_config.json → [knn_analysis.py]
 
 Outputs:
   KNN_OUTPUT_DIR/
@@ -53,10 +53,11 @@ from sklearn.neighbors import NearestNeighbors
 warnings.filterwarnings("ignore")
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
-KNN_PATH       = "knn_df/knn_df.csv"
-SUMMARY_PATH   = "patient_summary/patient_summary.csv"
-CONFIG_PATH    = "config.json"
-KNN_OUTPUT_DIR = "KNN Output"
+KNN_PATH       = "interim/knn_df.csv"
+KNN_UNSTD_PATH = "interim/knn_df_unstandardized.csv"  # race/gender labels live here
+SUMMARY_PATH   = "interim/patient_summary.csv"
+CONFIG_PATH    = "interim/model_config.json"
+KNN_OUTPUT_DIR = "outputs/analysis"
 
 # ── Roster ────────────────────────────────────────────────────────────────────
 ROSTER_PCT   = 10   # bottom X% by gap — exploratory investigation only
@@ -177,16 +178,28 @@ def load_data(n_components):
     print("\n" + "=" * 60)
     print("Loading data...")
 
-    knn_df  = pd.read_csv(KNN_PATH)
-    summary = pd.read_csv(SUMMARY_PATH)
+    knn_df       = pd.read_csv(KNN_PATH)
+    knn_df_unstd = pd.read_csv(KNN_UNSTD_PATH)  # all columns including excluded race/gender
+    summary      = pd.read_csv(SUMMARY_PATH)
     summary["person_id"] = summary["person_id"].astype(str)
 
     assert len(knn_df) == len(summary), \
         f"Row mismatch: knn_df={len(knn_df):,}  summary={len(summary):,}"
+    assert len(knn_df_unstd) == len(summary), \
+        f"Row mismatch: knn_df_unstd={len(knn_df_unstd):,}  summary={len(summary):,} — re-run knn_df_creation.py"
 
-    # ── Extract race/gender BEFORE PCA (they live in knn_df) ─────────────────
-    race   = _onehot_to_label(knn_df, RACE_COLS,   prefix_parts=3)
-    gender = _onehot_to_label(knn_df, GENDER_COLS, prefix_parts=3)
+    # ── Extract race/gender from unstandardized df ────────────────────────────
+    # Race/gender are excluded from knn_df.csv (model feature space) but are
+    # always retained in knn_df_unstandardized.csv for demographic label lookups.
+    race_cols_found = [c for c in RACE_COLS if c in knn_df_unstd.columns]
+    print(f"\n  Race cols found in knn_df_unstandardized: {len(race_cols_found)}/{len(RACE_COLS)}")
+    if not race_cols_found:
+        print(f"  ⚠ WARNING: No race columns found — check knn_df_unstandardized.csv was")
+        print(f"    generated after one-hot encoding. All patients will show as Unknown.")
+        print(f"  Columns in file (first 10): {list(knn_df_unstd.columns[:10])}")
+
+    race   = _onehot_to_label(knn_df_unstd, RACE_COLS,   prefix_parts=3)
+    gender = _onehot_to_label(knn_df_unstd, GENDER_COLS, prefix_parts=3)
     summary["race"]   = race.values
     summary["gender"] = gender.values
 
@@ -217,11 +230,11 @@ def load_data(n_components):
 
 
 # =============================================================================
-# 2. FIT KNN + COMPUTE p_hat AND GAP
+# 2. FIT KNN + COMPUTE ŷ AND GAP
 # =============================================================================
 def compute_phat_and_gap(X, summary, k, metric):
     print("\n" + "=" * 60)
-    print(f"Computing p_hat  (k={k}, metric={metric})...")
+    print(f"Computing ŷ  (k={k}, metric={metric})...")
 
     y  = summary["a1c_per_year"].values
     nn = NearestNeighbors(n_neighbors=k + 1, metric=metric, n_jobs=-1)
@@ -389,7 +402,7 @@ def plot_gap_overview(df, roster_thresh):
     ax.set_title("Gap Distribution — All Patients\n"
                  "negative = tested less than similar peers  ·  "
                  f"x-axis clipped to 1st–99th pct ({xmin:.2f} to {xmax:.2f})")
-    ax.set_xlabel("Gap  (observed vs peer-expected A1c tests per active year)")
+    ax.set_xlabel("Gap  (y − ŷ)  A1c tests per active year")
     ax.set_ylabel("# Patients")
     ax.legend(fontsize=9)
     ax.text(0.02, 0.97, f"n={len(gap):,}", transform=ax.transAxes,
@@ -401,38 +414,25 @@ def plot_gap_overview(df, roster_thresh):
 
 
 # ── Plot 2: Race analysis — core equity finding ───────────────────────────────
-def plot_race_analysis(df, subgroup_df):
-    """Single panel violin plot of gap by race — full cohort only."""
-    print("  [Plot 2] Race analysis...")
+def _violin_by_race(df, race_order, title, filename):
+    """Shared helper — draws a violin gap plot for the given race groups."""
+    import matplotlib.lines as mlines
 
-    race_order = [
-        "White",
-        "Black or African American",
-        "Asian",
-        "American Indian or Alaska Native",
-        "Native Hawaiian or Other Pacific Islander",
-        "Non-white",
-        "Other Race",
-        "Unknown",
-    ]
+    y_min  = np.percentile(df["gap"], 1)
+    y_max  = np.percentile(df["gap"], 99)
+    race_s = df["race"]
 
-    y_min = np.percentile(df["gap"], 1)
-    y_max = np.percentile(df["gap"], 99)
-
-    race_s  = df["race"]
-    groups  = [g for g in race_order if g in race_s.values]
-    data    = [df.loc[race_s == g, "gap"].dropna().values for g in groups]
-    ns      = [len(df.loc[race_s == g]) for g in groups]
-    means   = [d.mean() for d in data if len(d) > 0]
-    groups  = [g for g, d in zip(groups, data) if len(d) > 0]
-    ns      = [n for n, d in zip(ns, data) if len(d) > 0]
-    data    = [d for d in data if len(d) > 0]
+    groups = [g for g in race_order if g in race_s.values]
+    data   = [df.loc[race_s == g, "gap"].dropna().values for g in groups]
+    ns     = [len(df.loc[race_s == g]) for g in groups]
+    means  = [d.mean() for d in data if len(d) > 0]
+    groups = [g for g, d in zip(groups, data) if len(d) > 0]
+    ns     = [n for n, d in zip(ns,     data) if len(d) > 0]
+    data   = [d for d in data if len(d) > 0]
 
     x   = np.arange(len(groups))
-    fig, ax = plt.subplots(figsize=(14, 7), facecolor=BG)
-    fig.suptitle("A1c Testing Gap by Race  ·  Full Cohort\n"
-                 "negative gap = group tested less than their clinically similar peers",
-                 fontsize=13, fontweight="bold")
+    fig, ax = plt.subplots(figsize=(max(10, len(groups) * 2.5), 7), facecolor=BG)
+    fig.suptitle(title, fontsize=13, fontweight="bold")
 
     parts = ax.violinplot(data, positions=x,
                           showmedians=True, showextrema=False, widths=0.7)
@@ -445,10 +445,7 @@ def plot_race_analysis(df, subgroup_df):
     parts["cmedians"].set_color(WARN)
     parts["cmedians"].set_linewidth(2)
 
-    # Add median to legend via a proxy line
-    import matplotlib.lines as mlines
     median_proxy = mlines.Line2D([], [], color=WARN, lw=2, label="Median")
-
     ax.scatter(x, means, color="black", s=40, zorder=5, label="Mean")
     ax.axhline(0, color="black", lw=1.2, ls="--", alpha=0.5,
                label="Gap = 0  (matches peers)")
@@ -458,15 +455,17 @@ def plot_race_analysis(df, subgroup_df):
         [f"{g}\n(n={n:,})" for g, n in zip(groups, ns)],
         rotation=35, ha="right", fontsize=9
     )
-    ax.set_ylabel("Gap  (observed − p_hat)")
+    ax.set_ylabel("Gap  (y − ŷ)")
     ax.text(0.01, 0.99,
             f"y-axis clipped to 1st–99th pct  ({y_min:.2f} to {y_max:.2f})",
             transform=ax.transAxes, va="top", fontsize=7, color=GRAY)
-    ax.legend(handles=[ax.collections[-1], median_proxy,
-                        plt.Line2D([0], [0], color="black", lw=1.2, ls="--",
-                                   alpha=0.5, label="Gap = 0  (matches peers)")],
-              labels=["Mean", "Median", "Gap = 0  (matches peers)"],
-              fontsize=9, loc="upper right")
+    ax.legend(
+        handles=[ax.collections[-1], median_proxy,
+                 plt.Line2D([0], [0], color="black", lw=1.2, ls="--",
+                            alpha=0.5, label="Gap = 0  (matches peers)")],
+        labels=["Mean", "Median", "Gap = 0  (matches peers)"],
+        fontsize=9, loc="upper right"
+    )
 
     gap_arrays = [d for d in data if len(d) > 1]
     if len(gap_arrays) >= 2:
@@ -476,7 +475,33 @@ def plot_race_analysis(df, subgroup_df):
         except Exception: pass
 
     plt.tight_layout()
-    _save(fig, "2_race_analysis")
+    _save(fig, filename)
+
+
+def plot_race_analysis(df, subgroup_df):
+    """Violin plots of gap by race — full cohort and primary groups."""
+    print("  [Plot 2a] Race analysis — full cohort...")
+    _violin_by_race(
+        df,
+        race_order=[
+            "White", "Black or African American", "Asian",
+            "American Indian or Alaska Native",
+            "Native Hawaiian or Other Pacific Islander",
+            "Non-white", "Other Race", "Unknown",
+        ],
+        title="A1c Testing Gap by Race  ·  Full Cohort\n"
+              "negative gap = group tested less than their clinically similar peers",
+        filename="2a_race_analysis_full",
+    )
+
+    print("  [Plot 2b] Race analysis — primary groups...")
+    _violin_by_race(
+        df,
+        race_order=["White", "Black or African American", "Other Race", "Unknown"],
+        title="A1c Testing Gap by Race  ·  Primary Groups\n"
+              "negative gap = group tested less than their clinically similar peers",
+        filename="2b_race_analysis_primary",
+    )
 
 
 # ── Plot 3: Demographic summary ───────────────────────────────────────────────

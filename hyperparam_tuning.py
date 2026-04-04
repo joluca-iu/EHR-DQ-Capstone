@@ -1,7 +1,7 @@
 """
 hyperparam_tuning.py — Joint k × Metric Hyperparameter Selection
 =================================================================
-Run AFTER geometry.py, BEFORE knn_analysis.py.
+Pipeline position: STEP 6 of 8
 
 Reads geometry_report.json to get the validated feature space (PCA-N
 or full), then searches all combinations of k × metric to find the
@@ -19,12 +19,12 @@ k and metric are searched jointly (Option 1) so the winning metric
 is never assumed when selecting k.
 
 Pipeline position:
-  geometry.py → [hyperparam_tuning.py] → knn_analysis.py
+  geometric_viability.py → [hyperparam_tuning.py] → knn_analysis.py
 
 Inputs:
-  KNN_PATH          — model-ready feature matrix (knn_df.csv)
-  SUMMARY_PATH      — patient_summary with a1c_per_year target
-  GEOMETRY_REPORT   — geometry_report.json (written by geometry.py)
+  interim/knn_df.csv
+  interim/patient_summary.csv
+  interim/geometry_report.json
 
 Outputs:
   TUNING_DIR/
@@ -37,7 +37,7 @@ Outputs:
     grid_results.csv          — full k × metric grid with all metrics
     stability_results.csv     — p_hat correlations across k per metric
     cohesion_results.csv      — neighbor cohesion across k per metric
-  config.json                 ← read by knn_analysis.py
+  interim/model_config.json        ← read by knn_analysis.py
 """
 
 import matplotlib
@@ -56,11 +56,11 @@ from sklearn.model_selection import cross_val_score
 warnings.filterwarnings("ignore")
 
 # ── Config ────────────────────────────────────────────────────────────────────
-KNN_PATH        = "knn_df/knn_df.csv"
-SUMMARY_PATH    = "patient_summary/patient_summary.csv"
-GEOMETRY_REPORT = "geometry_report.json"
-TUNING_DIR      = "Tuning Output"
-CONFIG_PATH     = "config.json"          # written here, read by knn_analysis.py
+KNN_PATH        = "interim/knn_df.csv"
+SUMMARY_PATH    = "interim/patient_summary.csv"
+GEOMETRY_REPORT = "interim/geometry_report.json"
+TUNING_DIR      = "outputs/hyperparameter_tuning"
+CONFIG_PATH     = "interim/model_config.json"  # written here, read by knn_analysis.py
 
 RANDOM_STATE    = 42
 CV_FOLDS        = 5
@@ -85,6 +85,7 @@ CHOSEN_METRIC = "manhattan"    # e.g. "manhattan"
 
 os.makedirs(TUNING_DIR, exist_ok=True)
 os.makedirs(f"{TUNING_DIR}/plots", exist_ok=True)
+os.makedirs("interim", exist_ok=True)
 
 # ── Styling ───────────────────────────────────────────────────────────────────
 BG     = "#f9f9f9"
@@ -129,7 +130,7 @@ def load_inputs():
     # Geometry report
     if not os.path.exists(GEOMETRY_REPORT):
         raise FileNotFoundError(
-            f"{GEOMETRY_REPORT} not found — run geometry.py first."
+            f"{GEOMETRY_REPORT} not found — run geometric_viability.py first."
         )
     with open(GEOMETRY_REPORT) as f:
         geo = json.load(f)
@@ -340,9 +341,6 @@ def run_stability(X, y, n_bootstraps=30, sample_size=2000):
     return stab_df
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# 5. PLOTS
-# ─────────────────────────────────────────────────────────────────────────────
 # ─────────────────────────────────────────────────────────────────────────────
 # 5. DIAGNOSTIC PLOTS  (no winner markers — runs automatically on first pass)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -651,7 +649,7 @@ def write_config(chosen_k, chosen_metric, chosen_row,
 
     cfg = {
         "feature_space": {
-            "source":         "geometry_report.json",
+            "source":         "interim/geometry_report.json",
             "recommendation": geo_report["recommendation"],
             "n_components":   n_components,
             "label":          space_label,
@@ -707,7 +705,7 @@ def write_config(chosen_k, chosen_metric, chosen_row,
     print(f"  ℓ             : {chosen_row['ell']:.3f}")
     if stab_note:
         print(f"  Stability     : {stab_note}")
-    print(f"\n  Next step: run knn_analysis.py (reads config.json)")
+    print(f"\n  Next step: knn_analysis.py")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

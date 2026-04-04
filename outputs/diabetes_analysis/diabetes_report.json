@@ -1,0 +1,49 @@
+{
+  "n_diabetic": 14841,
+  "n_nondiabetic": 11448,
+  "pct_diabetic": 0.5645,
+  "validation": {
+    "method": "KNN gap vs rule-based calendar year compliance",
+    "standard": ">=1 A1c test per calendar year",
+    "population": "Diabetic patients only",
+    "pearson_r": 0.767,
+    "pearson_p": 0.0,
+    "spearman_r": 0.806,
+    "spearman_p": 0.0
+  },
+  "compliance_summary": {
+    "mean_compliance": 0.3915,
+    "median_compliance": 0.3333,
+    "pct_fully_compliant": 0.0604
+  },
+  "race_compliance": [
+    {
+      "race": "White",
+      "n": 9996,
+      "mean": 0.4419,
+      "median": 0.4,
+      "pct_compliant": 0.0672
+    },
+    {
+      "race": "Black or African American",
+      "n": 1346,
+      "mean": 0.5036,
+      "median": 0.5,
+      "pct_compliant": 0.0892
+    },
+    {
+      "race": "Other Race",
+      "n": 337,
+      "mean": 0.308,
+      "median": 0.2308,
+      "pct_compliant": 0.0208
+    },
+    {
+      "race": "Unknown",
+      "n": 3070,
+      "mean": 0.1859,
+      "median": 0.0,
+      "pct_compliant": 0.0296
+    }
+  ]
+}

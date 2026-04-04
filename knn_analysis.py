@@ -248,6 +248,11 @@ def compute_phat_and_gap(X, summary, k, metric):
     df["p_hat"]          = p_hat
     df["gap"]            = gap
     df["gap_percentile"] = pd.Series(gap).rank(pct=True).values * 100
+    df["gap_tier"]       = pd.cut(
+        df["gap_percentile"],
+        bins=[-0.001, 10, 25, 75, 100.001],
+        labels=["High", "Low-Medium", "Medium", "Low"]
+    ).astype(str)
 
     roster_thresh         = np.percentile(gap, ROSTER_PCT)
     df["priority_roster"] = (gap <= roster_thresh).astype(int)
@@ -655,7 +660,7 @@ def save_results(df, roster_thresh, cfg):
 
     result_cols = (
         ["person_id", "a1c_per_year", "p_hat", "gap",
-         "gap_percentile", "priority_roster"]
+         "gap_percentile", "gap_tier", "priority_roster"]
         + [c for c in CONTINUOUS_COLS if c in df.columns]
         + ["race", "gender"]
     )
@@ -664,7 +669,7 @@ def save_results(df, roster_thresh, cfg):
     print(f"  ✓ patient_results.csv  ({len(df):,} patients)")
 
     roster_cols = [
-        "person_id", "a1c_per_year", "p_hat", "gap", "gap_percentile",
+        "person_id", "a1c_per_year", "p_hat", "gap", "gap_percentile", "gap_tier",
         "race", "gender", "age_at_first_adult_visit",
         "charlson_score", "total_visits_per_active_year", "visit_span_years"
     ]

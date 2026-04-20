@@ -6,11 +6,7 @@
   "recommendations": {
     "drop": [],
     "review": [],
-    "transform": [
-      "inpatient_visits_per_active_year",
-      "outpatient_visits_per_active_year",
-      "er_visits_per_active_year"
-    ]
+    "transform": []
   },
   "thresholds": {
     "nzv": 0.01,

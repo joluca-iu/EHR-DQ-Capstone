@@ -1,10 +1,10 @@
 feature,type,vif,vif_flag,skewness,high_corr_with,issues,recommendation
-visit_span_years,continuous,3.75,OK,-0.4706,,,KEEP
-age_at_first_adult_visit,continuous,5.73,CONCERN,-0.1662,,VIF=5.7 (concern),KEEP
-inpatient_visits_per_active_year,continuous,1.54,OK,10.7845,,skew=10.78,CONSIDER LOG TRANSFORM
-outpatient_visits_per_active_year,continuous,3.03,OK,3.2148,,skew=3.21,CONSIDER LOG TRANSFORM
-er_visits_per_active_year,continuous,1.46,OK,12.4042,,skew=12.40,CONSIDER LOG TRANSFORM
-charlson_score,continuous,3.38,OK,0.8149,,,KEEP
+visit_span_years,continuous,4.49,OK,-0.4466,,,KEEP
+age_at_first_adult_visit,continuous,8.92,CONCERN,-0.1739,,VIF=8.9 (concern); VIF override: Clinically essential — strong confounder for all outcomes. Moderate VIF expected from correlation with comorbidity burden.,KEEP — VIF overridden (clinical importance)
+inpatient_visits_per_active_year,continuous,3.44,OK,1.9104,,,KEEP
+outpatient_visits_per_active_year,continuous,11.5,DROP,-0.1564,,VIF=11.5 (drop); VIF override: Clinically essential — largest visit type; expected correlation with charlson_score and age. KNN distance not coefficient-based.,KEEP — VIF overridden (clinical importance)
+er_visits_per_active_year,continuous,2.81,OK,1.4755,,,KEEP
+charlson_score,continuous,3.63,OK,0.8068,,,KEEP
 myocardial_infarction,binary,,N/A,,,,KEEP
 congestive_heart_failure,binary,,N/A,,,,KEEP
 peripheral_vascular_disease,binary,,N/A,,,,KEEP

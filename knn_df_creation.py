@@ -168,7 +168,42 @@ def one_hot_encode_diagnoses(knn_df):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 4. FEATURE SELECTION AND STANDARDIZATION
+# 4. LOG TRANSFORM VISIT RATES
+# ─────────────────────────────────────────────────────────────────────────────
+LOG_VISIT_COLS = [
+    "inpatient_visits_per_active_year",
+    "outpatient_visits_per_active_year",
+    "er_visits_per_active_year",
+]
+
+def log_transform_visit_rates(knn_df):
+    """
+    Apply log1p transform to visit rate features.
+    log1p(x) = log(1 + x) handles zero-visit patients cleanly.
+    Applied before writing knn_df_unstandardized.csv so all downstream
+    steps (feature_diagnostics, knn_analysis) use the transformed space.
+    Original rates are preserved in patient_summary.csv for interpretability.
+    """
+    present = [c for c in LOG_VISIT_COLS if c in knn_df.columns]
+    for c in present:
+        before_mean   = knn_df[c].mean()
+        before_skew   = knn_df[c].skew()
+        knn_df[c]     = np.log1p(knn_df[c])
+        after_mean    = knn_df[c].mean()
+        after_skew    = knn_df[c].skew()
+        print(f"  log1p({c})")
+        print(f"    skew  {before_skew:+.3f} → {after_skew:+.3f}")
+        print(f"    mean  {before_mean:.4f} → {after_mean:.4f}")
+
+    missing = [c for c in LOG_VISIT_COLS if c not in knn_df.columns]
+    if missing:
+        print(f"  ⚠ Not found (skipped): {missing}")
+
+    return knn_df
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 5. FEATURE SELECTION AND STANDARDIZATION
 # ─────────────────────────────────────────────────────────────────────────────
 def drop_columns(knn_df):
     """
@@ -178,7 +213,7 @@ def drop_columns(knn_df):
     """
     always_drop = [
         "person_id", "birth_datetime", "ethnicity_concept_name",
-        "death_date", "first_visit_date", "last_visit_date",
+        "death_date", "first_visit_date", "first_visit", "last_visit", "last_visit_date",
         "a1c_count", "a1c_per_year",
     ]
     knn_df = knn_df.drop(columns=[c for c in always_drop if c in knn_df.columns])
@@ -204,17 +239,23 @@ def drop_columns(knn_df):
 def standardize_features(knn_df):
     """
     Apply StandardScaler to continuous features only.
-    Binary (one-hot) columns are left as-is.
+    Binary (one-hot) columns and non-numeric columns are left as-is.
     """
-    one_hot_cols    = [c for c in knn_df.columns
+    # Exclude non-numeric columns (dates, strings) explicitly
+    non_numeric = [c for c in knn_df.columns
+                   if not pd.api.types.is_numeric_dtype(knn_df[c])]
+    numeric_cols    = [c for c in knn_df.columns if c not in non_numeric]
+    one_hot_cols    = [c for c in numeric_cols
                        if knn_df[c].dropna().isin([0, 1]).all()]
-    continuous_cols = [c for c in knn_df.columns if c not in one_hot_cols]
+    continuous_cols = [c for c in numeric_cols if c not in one_hot_cols]
 
     scaler = StandardScaler()
     knn_df[continuous_cols] = scaler.fit_transform(knn_df[continuous_cols])
 
     print(f"  Standardized {len(continuous_cols)} continuous features")
     print(f"  Left {len(one_hot_cols)} binary features unscaled")
+    if non_numeric:
+        print(f"  Skipped {len(non_numeric)} non-numeric columns: {non_numeric}")
     return knn_df
 
 
@@ -238,6 +279,19 @@ def main():
     print("Step 3 — Encoding features...")
     knn_df = one_hot_encode_race_gender(knn_df)
     knn_df = one_hot_encode_diagnoses(knn_df)
+
+    print("\n" + "=" * 60)
+    print("Step 3b — Log-transforming visit rate features...")
+    knn_df = log_transform_visit_rates(knn_df)
+
+    # Drop date columns before writing — they are metadata not features
+    # birth_datetime, first_visit_date, last_visit_date are string/date columns
+    # that cause downstream float conversion errors if left in the CSV
+    date_cols = ["birth_datetime", "first_visit_date", "last_visit_date", "death_date"]
+    to_drop = [c for c in date_cols if c in knn_df.columns]
+    if to_drop:
+        knn_df = knn_df.drop(columns=to_drop)
+        print(f"  Dropped date columns before CSV write: {to_drop}")
 
     knn_df.to_csv("interim/knn_df_unstandardized.csv", index=False)
     print(f"  knn_df_unstandardized.csv  "

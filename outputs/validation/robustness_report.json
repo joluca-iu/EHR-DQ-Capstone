@@ -29,55 +29,55 @@
   "stability_summary": [
     {
       "group": "White",
-      "chosen_gap_mean": 0.0559,
-      "chosen_gap_median": -0.0938,
+      "chosen_gap_mean": 0.0318,
+      "chosen_gap_median": -0.0993,
       "chosen_direction": 1,
       "n_stable": 12,
       "n_configs": 12,
       "stability_pct": 100.0,
-      "mean_min": 0.0454,
-      "mean_max": 0.0597,
-      "median_min": -0.1052,
-      "median_max": -0.0757
+      "mean_min": 0.0237,
+      "mean_max": 0.0348,
+      "median_min": -0.1099,
+      "median_max": -0.0867
     },
     {
       "group": "Black or African American",
-      "chosen_gap_mean": 0.1823,
-      "chosen_gap_median": -0.0334,
+      "chosen_gap_mean": 0.1537,
+      "chosen_gap_median": -0.0352,
       "chosen_direction": 1,
       "n_stable": 12,
       "n_configs": 12,
       "stability_pct": 100.0,
-      "mean_min": 0.1563,
-      "mean_max": 0.1897,
-      "median_min": -0.0438,
-      "median_max": -0.025
+      "mean_min": 0.136,
+      "mean_max": 0.1612,
+      "median_min": -0.0415,
+      "median_max": -0.0306
     },
     {
       "group": "Other Race",
-      "chosen_gap_mean": -0.1176,
-      "chosen_gap_median": -0.162,
+      "chosen_gap_mean": -0.1565,
+      "chosen_gap_median": -0.1888,
       "chosen_direction": -1,
       "n_stable": 12,
       "n_configs": 12,
       "stability_pct": 100.0,
-      "mean_min": -0.1254,
-      "mean_max": -0.1069,
-      "median_min": -0.168,
-      "median_max": -0.131
+      "mean_min": -0.1614,
+      "mean_max": -0.154,
+      "median_min": -0.1994,
+      "median_max": -0.1835
     },
     {
       "group": "Unknown",
-      "chosen_gap_mean": -0.1723,
-      "chosen_gap_median": -0.1462,
+      "chosen_gap_mean": -0.1668,
+      "chosen_gap_median": -0.1336,
       "chosen_direction": -1,
       "n_stable": 12,
       "n_configs": 12,
       "stability_pct": 100.0,
-      "mean_min": -0.1804,
-      "mean_max": -0.1675,
-      "median_min": -0.1652,
-      "median_max": -0.1302
+      "mean_min": -0.1752,
+      "mean_max": -0.1644,
+      "median_min": -0.1589,
+      "median_max": -0.1193
     }
   ]
 }

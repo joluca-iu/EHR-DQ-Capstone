@@ -1,9 +1,9 @@
 ,charlson_score
-count,26289.0
-mean,4.337
-std,3.416
+count,30000.0
+mean,4.281
+std,3.385
 min,0.0
 25%,2.0
 50%,4.0
-75%,7.0
+75%,6.0
 max,21.0

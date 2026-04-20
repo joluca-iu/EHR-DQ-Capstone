@@ -1,9 +1,9 @@
 race,mean,median,count
-American Indian or Alaska Native,0.836,0.631,10
-Asian,1.026,0.73,68
-Black or African American,1.086,0.711,1727
-Native Hawaiian or Other Pacific Islander,0.943,0.762,15
-Non-white,0.614,0.569,19
-Other Race,0.698,0.403,369
-Unknown,0.746,0.463,2007
-White,0.936,0.599,12364
+American Indian or Alaska Native,0.979,0.817,15
+Asian,0.983,0.699,60
+Black or African American,1.089,0.715,1938
+Native Hawaiian or Other Pacific Islander,0.719,0.535,22
+Non-white,0.674,0.275,25
+Other Race,0.704,0.404,417
+Unknown,0.746,0.485,2319
+White,0.94,0.606,13967

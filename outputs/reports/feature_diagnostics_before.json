@@ -1,17 +1,10 @@
 {
-  "n_continuous": 7,
+  "n_continuous": 8,
   "n_binary": 28,
-  "n_total": 35,
-  "high_correlation_pairs": [
-    {
-      "f1": "outpatient_visits_per_active_year",
-      "f2": "total_visits_per_active_year",
-      "r": 0.9488
-    }
-  ],
+  "n_total": 36,
+  "high_correlation_pairs": [],
   "recommendations": {
     "drop": [
-      "outpatient_visits_per_active_year",
       "total_visits_per_active_year",
       "gender_concept_name_Unknown",
       "race_concept_name_American Indian or Alaska Native",
@@ -22,8 +15,7 @@
     ],
     "review": [],
     "transform": [
-      "inpatient_visits_per_active_year",
-      "er_visits_per_active_year"
+      "visit_count"
     ]
   },
   "thresholds": {

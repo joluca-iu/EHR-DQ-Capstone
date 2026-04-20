@@ -64,6 +64,21 @@ NZV_THRESHOLD  = 0.01   # binary features with positive rate < 1% flagged
 CORR_THRESHOLD = 0.85   # Pearson |r| above this = high collinearity
 VIF_CONCERN    = 5.0    # VIF above this = moderate concern
 VIF_DROP       = 10.0   # VIF above this = strong drop recommendation
+
+# Features to retain regardless of VIF — clinical importance overrides statistical flag.
+# VIF flags multicollinearity, which inflates regression coefficients but is less
+# damaging for KNN where no coefficients are estimated. Removing these features
+# would lose more signal than the multicollinearity costs.
+KEEP_DESPITE_VIF = {
+    "outpatient_visits_per_active_year": (
+        "Clinically essential — largest visit type; expected correlation with "
+        "charlson_score and age. KNN distance not coefficient-based."
+    ),
+    "age_at_first_adult_visit": (
+        "Clinically essential — strong confounder for all outcomes. "
+        "Moderate VIF expected from correlation with comorbidity burden."
+    ),
+}
 SKEW_THRESHOLD = 2.0    # |skewness| above this = consider transformation
 
 # Columns always excluded regardless of mode — metadata and target only
@@ -76,7 +91,8 @@ METADATA_COLS = [
 # Additional columns excluded in "after" mode — features removed from model
 # Keep in sync with FEATURES_TO_EXCLUDE in knn_df_creation.py
 MODEL_EXCLUSIONS = [
-    # Race — excluded for unconfounded analysis + near-zero variance
+    # Race — excluded for unconfounded racial subgroup analysis
+    # Low-prevalence groups also excluded (near-zero variance, n < 50)
     "race_concept_name_American Indian or Alaska Native",
     "race_concept_name_Asian",
     "race_concept_name_Native Hawaiian or Other Pacific Islander",
@@ -85,13 +101,16 @@ MODEL_EXCLUSIONS = [
     "race_concept_name_Black or African American",
     "race_concept_name_Other Race",
     "race_concept_name_Unknown",
-    # Gender — excluded for unconfounded analysis
+    # Gender — excluded for unconfounded gender subgroup analysis
+    # gender_concept_name_Unknown also excluded (near-zero variance, n=1)
     "gender_concept_name_FEMALE",
     "gender_concept_name_MALE",
     "gender_concept_name_Unknown",
-    # Visit — redundant by construction (VIF=156, r=0.949 with outpatient)
+    # Visit — total_visits is a linear combination of visit subtypes
+    # VIF=156, r=0.949 with outpatient — redundant by construction
     "total_visits_per_active_year",
-    # Diagnosis — near-zero variance (pos_rate < 1%)
+    "visit_count",
+    # Diagnosis — near-zero variance (positive rate < 1%)
     "aids",
 ]
 
@@ -139,8 +158,16 @@ def load_and_classify(path, mode):
     print(f"  Dropped {len(drop)} columns "
           f"({'metadata + model exclusions' if mode == 'after' else 'metadata only'})")
 
-    binary_cols     = [c for c in df.columns if df[c].dropna().isin([0, 1]).all()]
-    continuous_cols = [c for c in df.columns if c not in binary_cols]
+    binary_cols     = [c for c in df.columns
+                       if pd.api.types.is_numeric_dtype(df[c])
+                       and df[c].dropna().isin([0, 1]).all()]
+    non_numeric     = [c for c in df.columns
+                       if not pd.api.types.is_numeric_dtype(df[c])]
+    continuous_cols = [c for c in df.columns
+                       if c not in binary_cols and c not in non_numeric]
+
+    if non_numeric:
+        print(f"  Skipped {len(non_numeric)} non-numeric columns: {non_numeric}")
 
     print(f"\n  Continuous features : {len(continuous_cols)}")
     for c in continuous_cols:
@@ -261,7 +288,8 @@ def check_vif(diag_dir, df, continuous_cols):
         flag = "DROP" if vif > VIF_DROP else ("CONCERN" if vif > VIF_CONCERN else "OK")
         rows.append({"feature": col, "vif": round(float(vif), 2), "flag": flag})
         marker = "⚠ " if flag != "OK" else "  "
-        print(f"  {marker} VIF={vif:7.2f}  [{flag:7s}]  {col}")
+        override = " [KEPT — clinical override]" if col in KEEP_DESPITE_VIF and flag in ("DROP", "CONCERN") else ""
+        print(f"  {marker} VIF={vif:7.2f}  [{flag:7s}]  {col}{override}")
 
     vif_df = pd.DataFrame(rows).sort_values("vif", ascending=False)
     vif_df.to_csv(f"{diag_dir}/vif_results.csv", index=False)
@@ -348,8 +376,99 @@ def check_distributions(diag_dir, df, continuous_cols):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 6. FEATURE SUMMARY + RECOMMENDATIONS
+# VISIT RATE DIAGNOSTIC
 # ─────────────────────────────────────────────────────────────────────────────
+VISIT_RATE_COLS = [
+    "inpatient_visits_per_active_year",
+    "outpatient_visits_per_active_year",
+    "er_visits_per_active_year",
+]
+VISIT_RATE_LABELS = {
+    "inpatient_visits_per_active_year":  "Inpatient",
+    "outpatient_visits_per_active_year": "Outpatient",
+    "er_visits_per_active_year":         "ER",
+}
+
+def check_visit_rates(diag_dir, df):
+    print("\n" + "=" * 60)
+    print("Diagnostic — Visit Rate Features (inpatient / outpatient / ER)...")
+    print("  Note: values are log1p-transformed (applied in knn_df_creation.py)")
+    print("        original rates are in patient_summary.csv for interpretability")
+
+    present = [c for c in VISIT_RATE_COLS if c in df.columns]
+    if not present:
+        print("  ⚠ No visit rate columns found — skipping")
+        return
+
+    rows = []
+    for c in present:
+        s = df[c].dropna()
+        p99 = s.quantile(0.99)
+        row = {
+            "feature":       c,
+            "n":             len(s),
+            "n_zero":        int((s == 0).sum()),
+            "pct_zero":      round(float((s == 0).mean()) * 100, 2),
+            "mean":          round(float(s.mean()), 4),
+            "median":        round(float(s.median()), 4),
+            "std":           round(float(s.std()), 4),
+            "min":           round(float(s.min()), 4),
+            "p25":           round(float(s.quantile(0.25)), 4),
+            "p75":           round(float(s.quantile(0.75)), 4),
+            "p99":           round(float(p99), 4),
+            "max":           round(float(s.max()), 4),
+            "skewness":      round(float(s.skew()), 4),
+            "n_outliers_p99": int((s > p99).sum()),
+        }
+        rows.append(row)
+        print(f"\n  {VISIT_RATE_LABELS.get(c, c)}  ({c})")
+        print(f"    n={row['n']:,}  zeros={row['n_zero']:,} ({row['pct_zero']:.1f}%)"
+              f"  outliers >p99={row['n_outliers_p99']:,}")
+        print(f"    mean={row['mean']:.3f}  median={row['median']:.3f}"
+              f"  std={row['std']:.3f}  skew={row['skewness']:+.3f}")
+        print(f"    min={row['min']:.3f}  p25={row['p25']:.3f}"
+              f"  p75={row['p75']:.3f}  p99={row['p99']:.3f}  max={row['max']:.3f}")
+
+    # Save CSV
+    vr_df = pd.DataFrame(rows)
+    vr_df.to_csv(f"{diag_dir}/visit_rate_summary.csv", index=False)
+
+    # Plot — one histogram per visit type, clipped at p99
+    fig, axes = plt.subplots(1, len(present), figsize=(6 * len(present), 4.5),
+                             facecolor=BG)
+    if len(present) == 1:
+        axes = [axes]
+    fig.suptitle("Visit Rate Distributions — log1p(visits per active year)\n"
+                 "clipped at 99th percentile for readability",
+                 fontsize=12, fontweight="bold")
+
+    colors = [ACCENT, "#1a9850", WARN]
+    for ax, c, color in zip(axes, present, colors):
+        s    = df[c].dropna()
+        p99  = s.quantile(0.99)
+        clip = s.clip(upper=p99)
+        ax.hist(clip, bins=50, color=color, edgecolor="white", alpha=0.85)
+        ax.axvline(s.median(), color="black", lw=1.8, ls="--",
+                   label=f"Median: {s.median():.2f}")
+        ax.axvline(s.mean(),   color=WARN,    lw=1.5, ls=":",
+                   label=f"Mean: {s.mean():.2f}")
+        ax.set_title(f"{VISIT_RATE_LABELS.get(c, c)} Visits / Active Year",
+                     fontsize=11, fontweight="bold")
+        ax.set_xlabel("Visits per Active Year")
+        ax.set_ylabel("# Patients")
+        ax.legend(fontsize=8)
+        ax.text(0.97, 0.95,
+                f"n={len(s):,}\nzeros={int((s==0).sum()):,} ({(s==0).mean():.1%})\n"
+                f"p99={p99:.2f}\nskew={s.skew():+.2f}",
+                transform=ax.transAxes, ha="right", va="top", fontsize=8,
+                bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#cccccc"))
+
+    plt.tight_layout()
+    _save(fig, "0_visit_rates", diag_dir)
+    print(f"\n  ✓ visit_rate_summary.csv  +  0_visit_rates.png")
+
+
+
 def build_summary(diag_dir, nzv_df, vif_df, dist_df, high_pairs, continuous_cols, binary_cols):
     print("\n" + "=" * 60)
     print("Feature Summary and Recommendations...")
@@ -373,7 +492,10 @@ def build_summary(diag_dir, nzv_df, vif_df, dist_df, high_pairs, continuous_cols
         if high_corr_with:         issues.append(f"high corr with: {', '.join(high_corr_with)}")
         if skew_flg:               issues.append(f"skew={skew:.2f}")
 
-        if vif_flag == "DROP":
+        if c in KEEP_DESPITE_VIF:
+            recommendation = f"KEEP — VIF overridden (clinical importance)"
+            issues.append(f"VIF override: {KEEP_DESPITE_VIF[c]}")
+        elif vif_flag == "DROP":
             recommendation = "DROP — multicollinearity"
         elif high_corr_with and vif_flag == "CONCERN":
             recommendation = "REVIEW — correlated + moderate VIF"
@@ -487,6 +609,7 @@ def run_diagnostics(mode):
 
     df, continuous_cols, binary_cols = load_and_classify(UNSTD_PATH, mode)
 
+    check_visit_rates(diag_dir, df)
     nzv_df           = check_nzv(diag_dir, df, binary_cols)
     corr, high_pairs = check_correlations(diag_dir, df, continuous_cols)
     vif_df           = check_vif(diag_dir, df, continuous_cols)

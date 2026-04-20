@@ -44,6 +44,31 @@ def read_data():
     measurement_data  = pd.read_csv("raw_data_tables/measurement_data.csv")
     patient_selection = pd.read_csv("raw_data_tables/patient_selection.csv")
     visit_data        = pd.read_csv("raw_data_tables/visit_data.csv")
+
+    # Standardize person_id to string across all tables to ensure merge keys match.
+    # charlson_scoring.R writes person_id as numeric (e.g. 12345.0) which pandas
+    # reads as float — converting via int first strips the decimal before stringing.
+    def standardize_id(df):
+        df["person_id"] = df["person_id"].apply(
+            lambda x: str(int(float(x))) if pd.notna(x) else ""
+        )
+        return df
+
+    charlson_data     = standardize_id(charlson_data)
+    measurement_data  = standardize_id(measurement_data)
+    patient_selection = standardize_id(patient_selection)
+    visit_data        = standardize_id(visit_data)
+
+    # Diagnostic: check overlap between patient_selection and charlson_data
+    ps_ids = set(patient_selection["person_id"])
+    ch_ids = set(charlson_data["person_id"])
+    missing_charlson = ps_ids - ch_ids
+    if missing_charlson:
+        print(f"  ⚠ {len(missing_charlson):,} patients in selection have no Charlson score "
+              f"({len(missing_charlson)/len(ps_ids):.1%}) — will be NaN after merge")
+    else:
+        print(f"  ✓ All {len(ps_ids):,} patients matched to Charlson scores")
+
     return charlson_data, measurement_data, patient_selection, visit_data
 
 
@@ -89,18 +114,16 @@ def parse_dates(charlson_data, measurement_data, patient_selection, visit_data):
 # ─────────────────────────────────────────────────────────────────────────────
 def build_patient_summary(patient_selection, visit_data):
     """
-    Apply inclusion filters and compute visit span and age.
-    Filters (in order):
-      1. Must have birth_datetime
-      2. Must have visit history
-      3. Visit span >= MIN_VISIT_SPAN_YEARS
-      4. Age >= 18 at first visit
-    """
+    Compute visit span and age for pre-filtered cohort.
+    Inclusion filters (birth_datetime, visit history, span >= 1yr, age >= 18)
+    are applied upstream in the SQL query (patient_selection_filtered.R).
 
-    # Filter 1: Must have birth_datetime
-    before = len(patient_selection)
-    patient_selection = patient_selection.dropna(subset=["birth_datetime"])
-    print(f"Removed {before - len(patient_selection):,} patients without birth_datetime")
+    Steps:
+      1. Merge first/last visit dates from visit_data
+      2. Compute visit span in years
+      3. Flag death date before last visit (data quality note — not removed)
+      4. Compute age at first adult visit
+    """
 
     # Merge first/last visit dates (one row per patient)
     visit_start_end_date = visit_data.drop_duplicates(subset="person_id")[
@@ -110,42 +133,11 @@ def build_patient_summary(patient_selection, visit_data):
         visit_start_end_date, on="person_id", how="left"
     )
 
-    # Filter 2: Must have visit history
-    before = len(patient_summary)
-    no_visit_history = patient_summary[
-        patient_summary["first_visit_date"].isna() |
-        patient_summary["last_visit_date"].isna()
-    ]
-    no_visit_history.to_csv(
-        "flagged_for_filtering/removed_no_visit_history.csv", index=False
-    )
-    patient_summary = patient_summary.dropna(
-        subset=["first_visit_date", "last_visit_date"]
-    )
-    print(f"Removed {before - len(patient_summary):,} patients without visit history "
-          f"-> removed_no_visit_history.csv")
-
     # Compute visit span
     patient_summary["visit_span_years"] = (
         (patient_summary["last_visit_date"] - patient_summary["first_visit_date"]).dt.days
         / 365.25
     )
-
-    # Filter 3: Visit span >= MIN_VISIT_SPAN_YEARS
-    # Short windows produce extreme annualized rates that are data artifacts
-    before = len(patient_summary)
-    short_span = patient_summary[
-        patient_summary["visit_span_years"] < MIN_VISIT_SPAN_YEARS
-    ]
-    short_span.to_csv(
-        "flagged_for_filtering/removed_short_visit_span.csv", index=False
-    )
-    patient_summary = patient_summary[
-        patient_summary["visit_span_years"] >= MIN_VISIT_SPAN_YEARS
-    ]
-    print(f"Removed {before - len(patient_summary):,} patients with visit span "
-          f"< {MIN_VISIT_SPAN_YEARS} year ({(before - len(patient_summary)) / before:.1%}) "
-          f"-> removed_short_visit_span.csv")
     print(f"  Visit span — min: {patient_summary['visit_span_years'].min():.2f}  "
           f"median: {patient_summary['visit_span_years'].median():.2f}  "
           f"max: {patient_summary['visit_span_years'].max():.2f} years")
@@ -166,13 +158,6 @@ def build_patient_summary(patient_selection, visit_data):
         (patient_summary["first_visit_date"] - patient_summary["birth_datetime"]).dt.days
         / 365.25
     ).astype(int)
-
-    # Filter 4: Age >= 18 at first visit — adult cohort only
-    before = len(patient_summary)
-    patient_summary = patient_summary[
-        patient_summary["age_at_first_adult_visit"] >= 18
-    ]
-    print(f"Removed {before - len(patient_summary):,} patients under 18 at first visit")
 
     print(f"\nFinal cohort: {len(patient_summary):,} patients")
     return patient_summary
@@ -282,7 +267,18 @@ def add_charlson_features(patient_summary, charlson_data):
     scoring methodology and exclusion rules.
     Separator standardized from ';' to '|' for consistency with downstream parsing.
     """
+    before = len(patient_summary)
     patient_summary = patient_summary.merge(charlson_data, on="person_id", how="left")
+
+    n_missing = patient_summary["charlson_score"].isna().sum()
+    if n_missing > 0:
+        print(f"  ⚠ {n_missing:,} patients ({n_missing/before:.1%}) missing Charlson score "
+              f"after merge — filling with 0 and empty diagnosis string")
+        patient_summary["charlson_score"]    = patient_summary["charlson_score"].fillna(0)
+        patient_summary["diag_category_names"] = patient_summary["diag_category_names"].fillna("")
+    else:
+        print(f"  ✓ All {before:,} patients matched to Charlson scores")
+
     patient_summary["diag_category_names"] = (
         patient_summary["diag_category_names"].str.replace(";", "|")
     )

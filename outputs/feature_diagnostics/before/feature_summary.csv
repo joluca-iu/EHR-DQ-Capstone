@@ -1,19 +1,20 @@
 feature,type,vif,vif_flag,skewness,high_corr_with,issues,recommendation
-visit_span_years,continuous,3.75,OK,-0.4706,,,KEEP
-age_at_first_adult_visit,continuous,5.74,CONCERN,-0.1662,,VIF=5.7 (concern),KEEP
-inpatient_visits_per_active_year,continuous,7.92,CONCERN,10.7845,,VIF=7.9 (concern); skew=10.78,CONSIDER LOG TRANSFORM
-outpatient_visits_per_active_year,continuous,105.74,DROP,3.2148,total_visits_per_active_year (r=0.9488),VIF=105.7 (drop); high corr with: total_visits_per_active_year (r=0.9488); skew=3.21,DROP — multicollinearity
-er_visits_per_active_year,continuous,2.8,OK,12.4042,,skew=12.40,CONSIDER LOG TRANSFORM
-total_visits_per_active_year,continuous,156.48,DROP,3.4366,outpatient_visits_per_active_year (r=0.9488),VIF=156.5 (drop); high corr with: outpatient_visits_per_active_year (r=0.9488); skew=3.44,DROP — multicollinearity
-charlson_score,continuous,3.39,OK,0.8149,,,KEEP
+visit_count,continuous,6.4,CONCERN,2.6409,,VIF=6.4 (concern); skew=2.64,CONSIDER LOG TRANSFORM
+visit_span_years,continuous,7.32,CONCERN,-0.4466,,VIF=7.3 (concern),KEEP
+age_at_first_adult_visit,continuous,12.39,DROP,-0.1739,,VIF=12.4 (drop); VIF override: Clinically essential — strong confounder for all outcomes. Moderate VIF expected from correlation with comorbidity burden.,KEEP — VIF overridden (clinical importance)
+inpatient_visits_per_active_year,continuous,4.65,OK,1.9104,,,KEEP
+outpatient_visits_per_active_year,continuous,24.22,DROP,-0.1564,,VIF=24.2 (drop); VIF override: Clinically essential — largest visit type; expected correlation with charlson_score and age. KNN distance not coefficient-based.,KEEP — VIF overridden (clinical importance)
+er_visits_per_active_year,continuous,2.86,OK,1.4755,,,KEEP
+total_visits_per_active_year,continuous,10.77,DROP,3.2307,,VIF=10.8 (drop); skew=3.23,DROP — multicollinearity
+charlson_score,continuous,3.92,OK,0.8068,,,KEEP
 gender_concept_name_FEMALE,binary,,N/A,,,,KEEP
 gender_concept_name_MALE,binary,,N/A,,,,KEEP
-gender_concept_name_Unknown,binary,,N/A,,,pos_rate=0.0000,DROP — near-zero variance
-race_concept_name_American Indian or Alaska Native,binary,,N/A,,,pos_rate=0.0004,DROP — near-zero variance
-race_concept_name_Asian,binary,,N/A,,,pos_rate=0.0032,DROP — near-zero variance
+gender_concept_name_Unknown,binary,,N/A,,,pos_rate=0.0001,DROP — near-zero variance
+race_concept_name_American Indian or Alaska Native,binary,,N/A,,,pos_rate=0.0006,DROP — near-zero variance
+race_concept_name_Asian,binary,,N/A,,,pos_rate=0.0027,DROP — near-zero variance
 race_concept_name_Black or African American,binary,,N/A,,,,KEEP
-race_concept_name_Native Hawaiian or Other Pacific Islander,binary,,N/A,,,pos_rate=0.0009,DROP — near-zero variance
-race_concept_name_Non-white,binary,,N/A,,,pos_rate=0.0010,DROP — near-zero variance
+race_concept_name_Native Hawaiian or Other Pacific Islander,binary,,N/A,,,pos_rate=0.0008,DROP — near-zero variance
+race_concept_name_Non-white,binary,,N/A,,,pos_rate=0.0012,DROP — near-zero variance
 race_concept_name_Other Race,binary,,N/A,,,,KEEP
 race_concept_name_Unknown,binary,,N/A,,,,KEEP
 race_concept_name_White,binary,,N/A,,,,KEEP
@@ -33,4 +34,4 @@ renal_disease,binary,,N/A,,,,KEEP
 any_malignancy,binary,,N/A,,,,KEEP
 moderate_to_severe_liver_disease,binary,,N/A,,,,KEEP
 metastatic_solid_tumor,binary,,N/A,,,,KEEP
-aids,binary,,N/A,,,pos_rate=0.0043,DROP — near-zero variance
+aids,binary,,N/A,,,pos_rate=0.0033,DROP — near-zero variance

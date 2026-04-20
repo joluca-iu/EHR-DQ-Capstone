@@ -1,0 +1,4 @@
+feature,n,n_zero,pct_zero,mean,median,std,min,p25,p75,p99,max,skewness,n_outliers_p99
+inpatient_visits_per_active_year,30000,5929,19.76,0.5777,0.3769,0.6543,0.0,0.0909,0.8235,3.015,5.3889,1.9104,300
+outpatient_visits_per_active_year,30000,62,0.21,2.353,2.3787,0.782,0.0,1.8474,2.8917,4.0837,5.2053,-0.1564,300
+er_visits_per_active_year,30000,4573,15.24,0.5127,0.3929,0.4828,0.0,0.151,0.75,2.0707,4.4321,1.4755,300

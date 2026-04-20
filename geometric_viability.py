@@ -133,6 +133,14 @@ def load_data():
     print("Loading data...")
     knn_df = pd.read_csv(KNN_PATH)
     print(f"  Feature matrix: {knn_df.shape[0]:,} patients × {knn_df.shape[1]} features")
+
+    # Drop any non-numeric columns that survived to this point (e.g. date strings)
+    non_numeric = [c for c in knn_df.columns
+                   if not pd.api.types.is_numeric_dtype(knn_df[c])]
+    if non_numeric:
+        print(f"  ⚠ Dropping {len(non_numeric)} non-numeric columns: {non_numeric}")
+        knn_df = knn_df.drop(columns=non_numeric)
+
     X = knn_df.values.astype(float)
     return X, knn_df.columns.tolist(), knn_df.shape[0]
 

@@ -179,7 +179,7 @@ def drop_columns(knn_df):
     always_drop = [
         "person_id", "birth_datetime", "ethnicity_concept_name",
         "death_date", "first_visit_date", "first_visit", "last_visit", "last_visit_date",
-        "a1c_count", "a1c_per_year",
+        "a1c_count", "a1c_per_year", "visit_count",
     ]
     knn_df = knn_df.drop(columns=[c for c in always_drop if c in knn_df.columns])
 

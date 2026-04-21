@@ -6,3 +6,4 @@ interim/
 flagged_for_filtering/
 __pycache__/
 outputs/diabetes_analysis/diabetes_results.csv
+integration/

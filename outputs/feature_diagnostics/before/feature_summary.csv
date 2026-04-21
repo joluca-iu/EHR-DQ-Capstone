@@ -1,12 +1,12 @@
 feature,type,vif,vif_flag,skewness,high_corr_with,issues,recommendation
-visit_count,continuous,6.4,CONCERN,2.6409,,VIF=6.4 (concern); skew=2.64,CONSIDER LOG TRANSFORM
-visit_span_years,continuous,7.32,CONCERN,-0.4466,,VIF=7.3 (concern),KEEP
-age_at_first_adult_visit,continuous,12.39,DROP,-0.1739,,VIF=12.4 (drop); VIF override: Clinically essential — strong confounder for all outcomes. Moderate VIF expected from correlation with comorbidity burden.,KEEP — VIF overridden (clinical importance)
-inpatient_visits_per_active_year,continuous,4.65,OK,1.9104,,,KEEP
-outpatient_visits_per_active_year,continuous,24.22,DROP,-0.1564,,VIF=24.2 (drop); VIF override: Clinically essential — largest visit type; expected correlation with charlson_score and age. KNN distance not coefficient-based.,KEEP — VIF overridden (clinical importance)
-er_visits_per_active_year,continuous,2.86,OK,1.4755,,,KEEP
-total_visits_per_active_year,continuous,10.77,DROP,3.2307,,VIF=10.8 (drop); skew=3.23,DROP — multicollinearity
-charlson_score,continuous,3.92,OK,0.8068,,,KEEP
+visit_count,continuous,7.2,CONCERN,2.6409,,VIF=7.2 (concern); skew=2.64,CONSIDER LOG TRANSFORM
+visit_span_years,continuous,6.7,CONCERN,-0.4466,,VIF=6.7 (concern),KEEP
+age_at_first_adult_visit,continuous,7.47,CONCERN,-0.1739,,VIF=7.5 (concern); VIF override: Clinically essential — strong confounder for all outcomes. Moderate VIF expected from correlation with comorbidity burden.,KEEP — VIF overridden (clinical importance)
+inpatient_visits_per_active_year,continuous,9.1,CONCERN,12.5054,,VIF=9.1 (concern); skew=12.51,CONSIDER LOG TRANSFORM
+outpatient_visits_per_active_year,continuous,100.71,DROP,2.6605,total_visits_per_active_year (r=0.9428),VIF=100.7 (drop); high corr with: total_visits_per_active_year (r=0.9428); skew=2.66; VIF override: Clinically essential — largest visit type; expected correlation with charlson_score and age. KNN distance not coefficient-based.,KEEP — VIF overridden (clinical importance)
+er_visits_per_active_year,continuous,2.77,OK,12.7946,,skew=12.79,CONSIDER LOG TRANSFORM
+total_visits_per_active_year,continuous,158.23,DROP,3.2307,outpatient_visits_per_active_year (r=0.9428),VIF=158.2 (drop); high corr with: outpatient_visits_per_active_year (r=0.9428); skew=3.23,DROP — multicollinearity
+charlson_score,continuous,3.64,OK,0.8068,,,KEEP
 gender_concept_name_FEMALE,binary,,N/A,,,,KEEP
 gender_concept_name_MALE,binary,,N/A,,,,KEEP
 gender_concept_name_Unknown,binary,,N/A,,,pos_rate=0.0001,DROP — near-zero variance

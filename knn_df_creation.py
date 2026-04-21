@@ -168,42 +168,7 @@ def one_hot_encode_diagnoses(knn_df):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 4. LOG TRANSFORM VISIT RATES
-# ─────────────────────────────────────────────────────────────────────────────
-LOG_VISIT_COLS = [
-    "inpatient_visits_per_active_year",
-    "outpatient_visits_per_active_year",
-    "er_visits_per_active_year",
-]
-
-def log_transform_visit_rates(knn_df):
-    """
-    Apply log1p transform to visit rate features.
-    log1p(x) = log(1 + x) handles zero-visit patients cleanly.
-    Applied before writing knn_df_unstandardized.csv so all downstream
-    steps (feature_diagnostics, knn_analysis) use the transformed space.
-    Original rates are preserved in patient_summary.csv for interpretability.
-    """
-    present = [c for c in LOG_VISIT_COLS if c in knn_df.columns]
-    for c in present:
-        before_mean   = knn_df[c].mean()
-        before_skew   = knn_df[c].skew()
-        knn_df[c]     = np.log1p(knn_df[c])
-        after_mean    = knn_df[c].mean()
-        after_skew    = knn_df[c].skew()
-        print(f"  log1p({c})")
-        print(f"    skew  {before_skew:+.3f} → {after_skew:+.3f}")
-        print(f"    mean  {before_mean:.4f} → {after_mean:.4f}")
-
-    missing = [c for c in LOG_VISIT_COLS if c not in knn_df.columns]
-    if missing:
-        print(f"  ⚠ Not found (skipped): {missing}")
-
-    return knn_df
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# 5. FEATURE SELECTION AND STANDARDIZATION
+# 4. FEATURE SELECTION AND STANDARDIZATION
 # ─────────────────────────────────────────────────────────────────────────────
 def drop_columns(knn_df):
     """
@@ -280,13 +245,7 @@ def main():
     knn_df = one_hot_encode_race_gender(knn_df)
     knn_df = one_hot_encode_diagnoses(knn_df)
 
-    print("\n" + "=" * 60)
-    print("Step 3b — Log-transforming visit rate features...")
-    knn_df = log_transform_visit_rates(knn_df)
-
-    # Drop date columns before writing — they are metadata not features
-    # birth_datetime, first_visit_date, last_visit_date are string/date columns
-    # that cause downstream float conversion errors if left in the CSV
+    # Drop date columns before writing — metadata not features
     date_cols = ["birth_datetime", "first_visit_date", "last_visit_date", "death_date"]
     to_drop = [c for c in date_cols if c in knn_df.columns]
     if to_drop:

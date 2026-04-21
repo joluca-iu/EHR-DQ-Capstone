@@ -1,9 +1,9 @@
 feature,vif,flag
-outpatient_visits_per_active_year,24.22,DROP
-age_at_first_adult_visit,12.39,DROP
-total_visits_per_active_year,10.77,DROP
-visit_span_years,7.32,CONCERN
-visit_count,6.4,CONCERN
-inpatient_visits_per_active_year,4.65,OK
-charlson_score,3.92,OK
-er_visits_per_active_year,2.86,OK
+total_visits_per_active_year,158.23,DROP
+outpatient_visits_per_active_year,100.71,DROP
+inpatient_visits_per_active_year,9.1,CONCERN
+age_at_first_adult_visit,7.47,CONCERN
+visit_count,7.2,CONCERN
+visit_span_years,6.7,CONCERN
+charlson_score,3.64,OK
+er_visits_per_active_year,2.77,OK

@@ -2,7 +2,13 @@
   "n_continuous": 8,
   "n_binary": 28,
   "n_total": 36,
-  "high_correlation_pairs": [],
+  "high_correlation_pairs": [
+    {
+      "f1": "outpatient_visits_per_active_year",
+      "f2": "total_visits_per_active_year",
+      "r": 0.9428
+    }
+  ],
   "recommendations": {
     "drop": [
       "total_visits_per_active_year",
@@ -15,7 +21,9 @@
     ],
     "review": [],
     "transform": [
-      "visit_count"
+      "visit_count",
+      "inpatient_visits_per_active_year",
+      "er_visits_per_active_year"
     ]
   },
   "thresholds": {

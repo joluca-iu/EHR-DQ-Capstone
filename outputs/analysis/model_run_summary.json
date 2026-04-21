@@ -3,20 +3,20 @@
     "k": 100,
     "metric": "manhattan",
     "feature_space": "full (23d)",
-    "cv_mae": 0.47146,
-    "baseline_improvement_pct": 14.01
+    "cv_mae": 0.4695,
+    "baseline_improvement_pct": 14.37
   },
   "analysis_approach": "Primary: group-level gap distribution comparisons. Two tracks: full cohort and ever-tested only. Statistics: Kruskal-Wallis + Cohen's d. Priority roster = bottom 10% by gap for exploratory use only.",
   "cohort": {
     "n": 30000,
     "pct_zero_a1c": 0.3746,
-    "gap_mean": -0.0091,
-    "gap_std": 0.7188,
-    "gap_median": -0.1064
+    "gap_mean": 0.0029,
+    "gap_std": 0.7205,
+    "gap_median": -0.1007
   },
   "priority_roster": {
     "n": 3000,
-    "threshold": -0.6811,
+    "threshold": -0.667,
     "note": "Exploratory only \u2014 not a clinical determination"
   }
 }

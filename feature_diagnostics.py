@@ -112,6 +112,9 @@ MODEL_EXCLUSIONS = [
     "visit_count",
     # Diagnosis — near-zero variance (positive rate < 1%)
     "aids",
+    "metastatic_solid_tumor",
+    "mild_liver_disease",
+    "moderate_to_severe_liver_disease",
 ]
 
 # ── Styling ───────────────────────────────────────────────────────────────────
@@ -392,8 +395,6 @@ VISIT_RATE_LABELS = {
 def check_visit_rates(diag_dir, df):
     print("\n" + "=" * 60)
     print("Diagnostic — Visit Rate Features (inpatient / outpatient / ER)...")
-    print("  Note: values are log1p-transformed (applied in knn_df_creation.py)")
-    print("        original rates are in patient_summary.csv for interpretability")
 
     present = [c for c in VISIT_RATE_COLS if c in df.columns]
     if not present:
@@ -438,7 +439,7 @@ def check_visit_rates(diag_dir, df):
                              facecolor=BG)
     if len(present) == 1:
         axes = [axes]
-    fig.suptitle("Visit Rate Distributions — log1p(visits per active year)\n"
+    fig.suptitle("Visit Rate Distributions (visits per active year)\n"
                  "clipped at 99th percentile for readability",
                  fontsize=12, fontweight="bold")
 

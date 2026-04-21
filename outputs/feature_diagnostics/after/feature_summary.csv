@@ -1,10 +1,10 @@
 feature,type,vif,vif_flag,skewness,high_corr_with,issues,recommendation
-visit_span_years,continuous,4.49,OK,-0.4466,,,KEEP
-age_at_first_adult_visit,continuous,8.92,CONCERN,-0.1739,,VIF=8.9 (concern); VIF override: Clinically essential — strong confounder for all outcomes. Moderate VIF expected from correlation with comorbidity burden.,KEEP — VIF overridden (clinical importance)
-inpatient_visits_per_active_year,continuous,3.44,OK,1.9104,,,KEEP
-outpatient_visits_per_active_year,continuous,11.5,DROP,-0.1564,,VIF=11.5 (drop); VIF override: Clinically essential — largest visit type; expected correlation with charlson_score and age. KNN distance not coefficient-based.,KEEP — VIF overridden (clinical importance)
-er_visits_per_active_year,continuous,2.81,OK,1.4755,,,KEEP
-charlson_score,continuous,3.63,OK,0.8068,,,KEEP
+visit_span_years,continuous,3.69,OK,-0.4466,,,KEEP
+age_at_first_adult_visit,continuous,5.74,CONCERN,-0.1739,,VIF=5.7 (concern); VIF override: Clinically essential — strong confounder for all outcomes. Moderate VIF expected from correlation with comorbidity burden.,KEEP — VIF overridden (clinical importance)
+inpatient_visits_per_active_year,continuous,1.48,OK,12.5054,,skew=12.51,CONSIDER LOG TRANSFORM
+outpatient_visits_per_active_year,continuous,3.07,OK,2.6605,,skew=2.66; VIF override: Clinically essential — largest visit type; expected correlation with charlson_score and age. KNN distance not coefficient-based.,KEEP — VIF overridden (clinical importance)
+er_visits_per_active_year,continuous,1.39,OK,12.7946,,skew=12.79,CONSIDER LOG TRANSFORM
+charlson_score,continuous,3.38,OK,0.8068,,,KEEP
 myocardial_infarction,binary,,N/A,,,,KEEP
 congestive_heart_failure,binary,,N/A,,,,KEEP
 peripheral_vascular_disease,binary,,N/A,,,,KEEP
@@ -13,11 +13,8 @@ dementia,binary,,N/A,,,,KEEP
 chronic_pulmonary_disease,binary,,N/A,,,,KEEP
 rheumatologic_disease,binary,,N/A,,,,KEEP
 peptic_ulcer_disease,binary,,N/A,,,,KEEP
-mild_liver_disease,binary,,N/A,,,,KEEP
 diabetes_mild_to_moderate,binary,,N/A,,,,KEEP
 diabetes_with_chronic_complications,binary,,N/A,,,,KEEP
 hemoplegia_or_paralegia,binary,,N/A,,,,KEEP
 renal_disease,binary,,N/A,,,,KEEP
 any_malignancy,binary,,N/A,,,,KEEP
-moderate_to_severe_liver_disease,binary,,N/A,,,,KEEP
-metastatic_solid_tumor,binary,,N/A,,,,KEEP

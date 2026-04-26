@@ -1,49 +1,32 @@
 {
-  "n_diabetic": 14841,
-  "n_nondiabetic": 11448,
-  "pct_diabetic": 0.5645,
+  "tier_counts": {
+    "With Complications": 13935,
+    "Mild/Moderate": 2970,
+    "None": 13095
+  },
   "validation": {
-    "method": "KNN gap vs rule-based calendar year compliance",
-    "standard": ">=1 A1c test per calendar year",
-    "population": "Diabetic patients only",
-    "pearson_r": 0.767,
-    "pearson_p": 0.0,
-    "spearman_r": 0.806,
-    "spearman_p": 0.0
+    "method": "KNN gap vs tier-appropriate rule-based compliance",
+    "standards": {
+      "With Complications": ">=2 A1c/year",
+      "Mild/Moderate": ">=1 A1c/year"
+    },
+    "spearman_mild_r": 0.813,
+    "spearman_mild_p": 0.0,
+    "spearman_compl_r": 0.841,
+    "spearman_compl_p": 0.0,
+    "spearman_overall_r": 0.834,
+    "spearman_overall_p": 0.0
   },
   "compliance_summary": {
-    "mean_compliance": 0.3915,
-    "median_compliance": 0.3333,
-    "pct_fully_compliant": 0.0604
-  },
-  "race_compliance": [
-    {
-      "race": "White",
-      "n": 9996,
-      "mean": 0.4419,
-      "median": 0.4,
-      "pct_compliant": 0.0672
+    "With Complications": {
+      "mean": 0.2438,
+      "median": 0.1538,
+      "pct_zero": 0.3427
     },
-    {
-      "race": "Black or African American",
-      "n": 1346,
-      "mean": 0.5036,
-      "median": 0.5,
-      "pct_compliant": 0.0892
-    },
-    {
-      "race": "Other Race",
-      "n": 337,
-      "mean": 0.308,
-      "median": 0.2308,
-      "pct_compliant": 0.0208
-    },
-    {
-      "race": "Unknown",
-      "n": 3070,
-      "mean": 0.1859,
-      "median": 0.0,
-      "pct_compliant": 0.0296
+    "Mild/Moderate": {
+      "mean": 0.2732,
+      "median": 0.2,
+      "pct_zero": 0.329
     }
-  ]
+  }
 }

@@ -9,6 +9,8 @@ This pipeline identifies potential A1c documentation gaps in an EHR cohort using
 
 This is a **data completeness study**, not a clinical outcomes study. A negative gap means a patient has fewer A1c tests documented than similar patients — this may reflect under-testing, under-recording, or care received outside the system.
 
+The key methodological contribution is the distinction between rule-based and peer-relative completeness checks. A traditional rule-based check identifies *who* was not tested. The KNN model identifies *whose* absence of testing is anomalous given clinical complexity — a patient with zero A1c tests and no comorbidities represents a different data quality signal than a patient with zero tests, active diabetes, and high outpatient utilization. Rules treat both identically; the peer-relative model surfaces the latter as anomalous.
+
 ---
 
 ## Key Findings
@@ -20,7 +22,14 @@ This is a **data completeness study**, not a clinical outcomes study. A negative
 | Other Race | 582 | −0.135 | −0.161 | 100% (12/12 configs) |
 | Unknown | 6,095 | −0.182 | −0.153 | 100% (12/12 configs) |
 
-All findings validated against a 300-iteration synthetic null (emp p=0.000 for all groups) and confirmed stable across 12 hyperparameter configurations (k ∈ [25–200], euclidean + manhattan).
+**Validation results:**
+- Synthetic null (300 shuffles): empirical p=0.000 for all primary groups
+- Robustness: 100% direction stability across 12 hyperparameter configurations
+- Rule-based concordance (diabetic patients): Spearman r=0.806 (overall, tier-appropriate compliance)
+  - Mild/Moderate tier (≥1 test/year standard): r=0.830
+  - With Complications tier (≥2 tests/year standard): r=0.813
+
+> **Note on clinical chart review:** Chart review (Step 10) was not completed. The primary clinical validation source is the rule-based concordance analysis in `diabetes_stratification.py`, which demonstrated strong correlation between KNN gap scores and calendar-year compliance against established clinical testing standards. This is considered a more rigorous and scalable validation approach than chart review for this study design.
 
 ---
 
@@ -29,29 +38,31 @@ All findings validated against a 300-iteration synthetic null (emp p=0.000 for a
 ```
 project/
 │
-├── main.py                          ← Single entry point — run the pipeline here
+├── main.py                              ← Single entry point — run the pipeline here
 │
-├── patient_df_creation.py           ← Step 1
-├── knn_df_creation.py               ← Step 2
-├── eda.py                           ← Step 3
-├── feature_diagnostics.py           ← Step 4
-├── geometric_viability.py           ← Step 5 (expensive — run once)
-├── hyperparam_tuning.py             ← Step 6 (expensive — run once)
-├── knn_analysis.py                  ← Step 7
-├── validation_synthetic_null.py     ← Step 8a
-├── validation_robustness.py         ← Step 8b
-├── chart_review_roster.py           ← Step 9 (manual clinical step)
+├── patient_df_creation.py              ← Step 1
+├── knn_df_creation.py                  ← Step 2
+├── eda.py                              ← Step 3
+├── feature_diagnostics.py             ← Step 4
+├── geometric_viability.py             ← Step 5 (expensive — run once)
+├── hyperparam_tuning.py               ← Step 6 (expensive — run once)
+├── knn_analysis.py                    ← Step 7
+├── validation_synthetic_null.py       ← Step 8a
+├── validation_robustness.py           ← Step 8b
+├── diabetes_stratification.py        ← Step 9 — rule-based validation + diabetes analysis
+├── chart_review_roster.py            ← Step 10 (not used — see validation note above)
 │
-├── charlson_scoring.R               ← Pre-pipeline: Charlson score computation
+├── charlson_scoring.R                 ← Pre-pipeline: Charlson score computation
+├── patient_selection_filtered.R       ← Pre-pipeline: filtered cohort selection
 │
-├── raw_data_tables/                 ← Untouched OMOP inputs (never written to)
+├── raw_data_tables/                   ← Untouched OMOP inputs (never written to)
 │   ├── patient_selection.csv
 │   ├── visit_data.csv
 │   ├── measurement_data.csv
 │   ├── charlson_scores_per_person.csv
 │   └── charlson_scores_per_person_timeline.csv
 │
-├── interim/                         ← Intermediate files passed between scripts
+├── interim/                           ← Intermediate files passed between scripts
 │   ├── patient_summary.csv
 │   ├── knn_df.csv
 │   ├── knn_df_unstandardized.csv
@@ -59,29 +70,36 @@ project/
 │   └── model_config.json
 │
 ├── outputs/
-│   ├── eda/                         ← Step 3 plots and CSVs
+│   ├── eda/
 │   ├── feature_diagnostics/
-│   │   ├── before/                  ← Full encoded space diagnostics
-│   │   └── after/                   ← Model feature space diagnostics
-│   ├── geometry/                    ← Step 5 plots and CSVs
-│   ├── hyperparameter_tuning/       ← Step 6 plots and CSVs
-│   ├── analysis/                    ← Step 7 plots and results
+│   │   ├── before/
+│   │   └── after/
+│   ├── geometry/
+│   ├── hyperparameter_tuning/
+│   ├── analysis/
 │   │   ├── plots/
 │   │   └── results/
-│   │       ├── patient_results.csv
+│   │       ├── patient_results.csv    ← gap, ŷ, gap_percentile, gap_tier per patient
 │   │       ├── subgroup_summary.csv
 │   │       └── priority_roster.csv
-│   ├── validation/                  ← Steps 8a–8b outputs
+│   ├── validation/
 │   │   ├── plots/
 │   │   ├── null_results.csv
 │   │   ├── null_report.json
 │   │   ├── robustness_results.csv
 │   │   ├── robustness_summary.csv
 │   │   └── robustness_report.json
-│   ├── reports/                     ← All JSON reports
-│   └── chart_review/                ← Step 9 clinician package
+│   ├── diabetes_analysis/             ← Step 9 outputs
+│   │   ├── plots/
+│   │   ├── diabetes_results.csv
+│   │   ├── diabetes_summary.csv
+│   │   └── diabetes_report.json
+│   ├── integration/                   ← Cross-model integration outputs
+│   │   ├── completeness_patient_risk.csv
+│   │   └── completeness_race_subgroup.csv
+│   └── reports/
 │
-└── flagged_for_filtering/           ← Data quality audit logs
+└── flagged_for_filtering/             ← Data quality audit logs
 ```
 
 ---
@@ -89,10 +107,12 @@ project/
 ## Prerequisites
 
 ### R — Pre-pipeline scripts (run before Python pipeline)
+
 Two R scripts must be run first in an R environment connected to the OMOP database:
 
-1. **OMOP data pull script** — queries `visit_occurrence`, `measurement`, and `person` tables to produce the raw input CSVs in `raw_data_tables/`
-2. **charlson_scoring.R** — computes Charlson Comorbidity Index scores from `condition_occurrence` using concept ancestry. Produces:
+1. **patient_selection_filtered.R** — queries the OMOP `person` and `visit_occurrence` tables with all inclusion filters applied in SQL (birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit), producing a pre-filtered random sample of 30,000 patients. Writes `raw_data_tables/patient_selection.csv`.
+
+2. **charlson_scoring.R** — computes Charlson Comorbidity Index scores from `condition_occurrence` using concept ancestry, restricted to the patients in `patient_selection.csv`. Produces:
    - `raw_data_tables/charlson_scores_per_person.csv`
    - `raw_data_tables/charlson_scores_per_person_timeline.csv`
 
@@ -138,145 +158,160 @@ python main.py
 ```
 
 ### Toggle steps in main.py
-Open `main.py` and set the flags at the top:
-
 ```python
-RUN_PATIENT_DF          = True   # Step 1
-RUN_KNN_DF              = True   # Step 2
-RUN_EDA                 = True   # Step 3
-RUN_FEATURE_DIAGNOSTICS = True   # Step 4
-RUN_GEOMETRY            = False  # Step 5 — expensive, skip after first run
-RUN_HYPERPARAM_TUNING   = False  # Step 6 — expensive, skip after first run
-RUN_KNN_ANALYSIS        = True   # Step 7
-RUN_VALIDATION_NULL     = True   # Step 8a
-RUN_VALIDATION_ROBUST   = True   # Step 8b
-RUN_CHART_REVIEW        = False  # Step 9 — manual clinical step
+RUN_PATIENT_DF           = True   # Step 1
+RUN_KNN_DF               = True   # Step 2
+RUN_EDA                  = True   # Step 3
+RUN_FEATURE_DIAGNOSTICS  = True   # Step 4
+RUN_GEOMETRY             = False  # Step 5 — expensive, skip after first run
+RUN_HYPERPARAM_TUNING    = False  # Step 6 — expensive, skip after first run
+RUN_KNN_ANALYSIS         = True   # Step 7
+RUN_VALIDATION_NULL      = True   # Step 8a
+RUN_VALIDATION_ROBUST    = True   # Step 8b
+RUN_DIABETES_STRATIF     = True   # Step 9 — rule-based validation
+RUN_CHART_REVIEW         = False  # Step 10 — not used (see validation note)
 ```
-
-Steps 5 and 6 can take a while. Run them once to produce `interim/geometry_report.json` and `interim/model_config.json`, then set their flags to False for all subsequent runs.
 
 ---
 
 ## Pipeline Steps in Detail
 
+### Pre-pipeline: patient_selection_filtered.R
+Queries OMOP tables to produce a pre-filtered random sample of 30,000 patients. Inclusion filters applied in SQL: birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit. Random seed: `setseed(0.42)`. Writes `raw_data_tables/patient_selection.csv`.
+
+---
+
 ### Pre-pipeline: charlson_scoring.R
-Computes Charlson Comorbidity Index scores from the OMOP `condition_occurrence` table using concept ancestry. Applies standard post-scoring exclusion rules (diabetes mild excluded when complications present; mild liver excluded when severe liver present). Writes scores and a diagnosis timeline with first diagnosis dates per patient.
+Computes Charlson Comorbidity Index scores from the OMOP `condition_occurrence` table using concept ancestry, restricted to patients in `patient_selection.csv`. Applies standard post-scoring exclusion rules. Writes scores and a diagnosis timeline with first diagnosis dates per patient.
 
 ---
 
 ### Step 1 — patient_df_creation.py
-Reads raw OMOP tables and builds the patient-level summary. Applies cohort inclusion filters in order:
-1. Must have `birth_datetime`
-2. Must have at least one visit record
-3. Visit span (last − first visit) ≥ 1 year
-4. Age ≥ 18 at first visit
-
-Computes visit counts by type per active year, A1c rate per active year, and merges Charlson scores. Patients failing filters are exported to `flagged_for_filtering/`.
+Reads raw OMOP tables and builds the patient-level summary. Inclusion filters have already been applied upstream in SQL. This step merges visit dates, computes visit span, flags death-before-last-visit anomalies, computes age at first adult visit, and merges Charlson scores. Patients with no Charlson match receive a score of 0.
 
 **Output:** `interim/patient_summary.csv`
 
 ---
 
 ### Step 2 — knn_df_creation.py
-Encodes the patient summary into a model-ready feature matrix. One-hot encodes race, gender, and Charlson diagnoses. Saves two versions:
-- `knn_df_unstandardized.csv` — all columns retained (used for demographic label lookups by all downstream scripts)
+Encodes the patient summary into a model-ready feature matrix. One-hot encodes race, gender, and Charlson diagnoses. Drops date columns before writing. Saves two versions:
+- `knn_df_unstandardized.csv` — all feature columns, dates excluded
 - `knn_df.csv` — model-ready: excluded features dropped, continuous features standardized
 
-**Feature exclusions (controlled by `FEATURES_TO_EXCLUDE`):**
-- Race and gender — excluded for unconfounded subgroup analysis
-- `total_visits_per_active_year` — redundant (VIF=156, r=0.949 with outpatient)
-- `aids` — near-zero variance (positive rate <1%)
+**Feature exclusions:**
+
+| Feature | Reason |
+|---|---|
+| Race (all one-hot columns) | Excluded for unconfounded subgroup analysis |
+| Gender (all one-hot columns) | Excluded for unconfounded subgroup analysis |
+| `total_visits_per_active_year` | Redundant — VIF=156, r=0.949 with outpatient visits |
+| `visit_count` | Redundant with visit rate features |
+| `aids` | Near-zero variance (<1% prevalence) |
+| `metastatic_solid_tumor` | Near-zero variance (<1% prevalence) |
+| `mild_liver_disease` | Near-zero variance (<1% prevalence) |
+| `moderate_to_severe_liver_disease` | Near-zero variance (<1% prevalence) |
 
 **Outputs:** `interim/knn_df.csv`, `interim/knn_df_unstandardized.csv`
 
 ---
 
 ### Step 3 — eda.py
-Generates descriptive plots and summary CSVs for the encoded feature space. Covers cohort basics (age, visit span, visit rates), race and gender distributions, Charlson score and diagnosis prevalence, A1c testing rates by race and Charlson score, and calendar time trends.
+Descriptive plots and summary CSVs: cohort basics, race and gender distributions, Charlson score and diagnosis prevalence, A1c testing rates by race and Charlson score, calendar time trends.
 
 **Output:** `outputs/eda/`
 
 ---
 
 ### Step 4 — feature_diagnostics.py
-Assesses feature quality before any modelling. Runs in two modes controlled by `MODE`:
-- `before` — full encoded space, used to identify collinearity and near-zero variance issues
-- `after` — model feature space only, confirms clean input to geometry and KNN
+Feature quality assessment in two modes (`before` / `after`). Diagnostics: visit rate distributions, near-zero variance, Pearson correlation matrix, VIF, distribution skewness. Produces `feature_summary.csv` with recommendations per feature.
 
-Diagnostics: near-zero variance (binary features), Pearson correlation matrix, VIF, distribution skewness. Produces a `feature_summary.csv` with drop/keep/review recommendations per feature.
+**VIF override:** `outpatient_visits_per_active_year` (VIF=11.54) and `age_at_first_adult_visit` (VIF=8.80) retained despite high VIF — VIF is relevant to regression coefficient stability, not KNN distance. See `KEEP_DESPITE_VIF` in script for rationale.
 
 **Output:** `outputs/feature_diagnostics/before/`, `outputs/feature_diagnostics/after/`
 
 ---
 
-### Step 5 — geometric_viability.py *(run once — can take a while)*
-Answers: is the feature space geometrically well-behaved enough for KNN? Runs five diagnostics:
-1. Hopkins statistic — cluster structure
-2. PCA scree — variance structure
-3. Concentration ratio — distance meaningfulness vs dimensions
-4. Hypercube ℓ — locality of neighborhoods
-5. Pairwise distance CV — curse of dimensionality check
+### Step 5 — geometric_viability.py *(run once)*
+Five diagnostics confirm the feature space is geometrically well-behaved for KNN: Hopkins statistic, PCA scree, concentration ratio, hypercube ℓ, pairwise distance CV. Writes recommendation to `interim/geometry_report.json`.
 
-Writes a decision to `interim/geometry_report.json` with a PCA recommendation that `hyperparam_tuning.py` reads automatically. A manual override (`MANUAL_PCA_COMPONENTS`) is available.
-
-**Current configuration:** Full 22-dimensional feature space (geometric viability assessment recommended no PCA reduction)
+**Current configuration:** Full 22-dimensional space — no PCA reduction recommended.
 
 **Output:** `outputs/geometry/`, `interim/geometry_report.json`
 
 ---
 
-### Step 6 — hyperparam_tuning.py *(run once — can take a while)*
-Selects k and distance metric via joint grid search. Evaluates each (k, metric) combination on three lenses:
-1. CV MAE — predictive accuracy vs naive baselines
-2. Bootstrap p_hat stability — individual prediction uncertainty
-3. Neighbor cohesion — within-neighborhood variance of A1c rate
+### Step 6 — hyperparam_tuning.py *(run once)*
+Selects k and distance metric via joint grid search across CV MAE, ŷ bootstrap stability, and neighbor cohesion.
 
-Set `CHOSEN_K` and `CHOSEN_METRIC` after reviewing diagnostic plots 1–4, then re-run to generate the winner summary and write `interim/model_config.json`.
-
-**Current configuration:** k=100, manhattan distance
+**Current configuration:** k=100, Manhattan distance. CV MAE=0.469 (16.6% improvement over naive baseline).
 
 **Output:** `outputs/hyperparameter_tuning/`, `interim/model_config.json`
 
 ---
 
 ### Step 7 — knn_analysis.py
-Core analysis. Reads `model_config.json`, fits KNN on the full cohort, computes ŷ (peer-expected A1c rate) and gap (y − ŷ) for every patient. Runs subgroup analyses across race, gender, age band, visit utilization, and comorbidity burden. Produces the priority roster (bottom 10% by gap) for chart review. Generates four plots including full and primary group violin plots.
+Core analysis. Computes ŷ and gap for every patient. Runs subgroup analyses and produces the priority roster.
+
+**Gap tier classification:**
+
+| Tier | Gap Percentile |
+|---|---|
+| High | 0–10th (most anomalous) |
+| Low-Medium | 10th–25th |
+| Medium | 25th–75th |
+| Low | 75th–100th |
 
 **Key outputs:**
-- `outputs/analysis/results/patient_results.csv` — one row per patient with gap, ŷ, percentile
-- `outputs/analysis/results/subgroup_summary.csv` — gap stats per demographic group
-- `outputs/analysis/results/priority_roster.csv` — bottom 10% patients for chart review
+- `patient_results.csv` — gap, ŷ, gap_percentile, gap_tier per patient
+- `subgroup_summary.csv` — gap stats per demographic group
+- `priority_roster.csv` — bottom 10% patients
 
 ---
 
 ### Step 8a — validation_synthetic_null.py
-Internal validity check. Shuffles observed A1c rates cohort-wide 300 times, destroying the feature-rate relationship while preserving the distribution. Fits KNN once and reuses the neighbor index across all shuffles. Computes empirical p-values: proportion of null runs where |gap| ≥ |observed|.
+300 cohort-wide shuffles of observed A1c rates. Empirical p = proportion of null runs where |gap| ≥ |observed|.
 
-**Result:** All four primary race groups emp p=0.000 — across all 300 shuffle runs, not a single null gap was as extreme as the observed gap. Zero out of 300 null runs matched or exceeded the observed gap magnitude, providing the strongest possible evidence that the findings reflect real signal rather than a methodological artifact.
-
-**Output:** `outputs/validation/null_results.csv`, `outputs/validation/null_report.json`
+**Result:** emp p=0.000 for all four primary race groups.
 
 ---
 
 ### Step 8b — validation_robustness.py
-Hyperparameter sensitivity analysis. Reruns KNN gap analysis across 12 configurations (k ∈ [25, 50, 75, 100, 150, 200] × [euclidean, manhattan]) with PCA held constant. Reports direction stability: the proportion of configurations where the sign of each group's gap matches the chosen configuration.
+12 hyperparameter configurations (k ∈ {25,50,75,100,150,200} × {Euclidean, Manhattan}).
 
-**Result:** 100% direction stability for all four primary groups across all 12 configurations.
-
-**Output:** `outputs/validation/robustness_results.csv`, `outputs/validation/robustness_report.json`
+**Result:** 100% direction stability for all four primary groups.
 
 ---
 
-### Step 9 — chart_review_roster.py *(manual clinical step)*
-Generates a blinded clinician review package. Samples 20 patients stratified by gap tier and race (High tier: 3 each from Other Race, Unknown, Black/AA, White; Medium: 4 random; Low: 4 random). Produces a formatted per-patient summary with visit timeline, A1c test history with values, and diagnoses with first diagnosis dates. Clinicians rate each patient without seeing model output.
+### Step 9 — diabetes_stratification.py
+Primary clinical validation and diabetes stratification.
 
-**Clinician question:** "Reviewing this patient's visit history and diagnoses, does the A1c testing pattern appear complete? Or do you notice gaps where a test would typically have been ordered but is not documented?"
+**Diabetes tier classification:**
 
-**Rating scale:** 1 (complete) to 5 (clearly incomplete)
+| Tier | Flag | Standard |
+|---|---|---|
+| With Complications | `diabetes_with_chronic_complications` (precedence) | ≥2 tests/year |
+| Mild/Moderate | Only `diabetes_mild_to_moderate` | ≥1 test/year |
+| None | Neither flag | No standard applied |
 
-Model output (gap, ŷ, gap percentile, race, gap tier) is revealed after rating via `chart_review_blinded.csv`.
+**Compliance:**
+- `compliance_1` — proportion of calendar years with ≥1 A1c test
+- `compliance_2` — proportion of calendar years with ≥2 A1c tests (per-year counts)
+- `tier_compliance` — tier-appropriate compliance per patient
 
-**Output:** `outputs/chart_review/`
+**Validation results:**
+
+| Comparison | Spearman r | p-value |
+|---|---|---|
+| Mild/Moderate — gap vs compliance_1 | +0.830 | <0.001 |
+| With Complications — gap vs compliance_2 | +0.813 | <0.001 |
+| Combined — gap vs tier_compliance | +0.806 | <0.001 |
+
+**Output:** `outputs/diabetes_analysis/`
+
+---
+
+### Step 10 — chart_review_roster.py *(not used)*
+Not used in this study. The rule-based concordance analysis in Step 9 serves as the primary clinical validation. Chart review was considered but the rule-based approach is more rigorous and scalable for this study design.
 
 ---
 
@@ -284,35 +319,45 @@ Model output (gap, ŷ, gap percentile, race, gap tier) is revealed after rating 
 
 | Parameter | Value | Rationale |
 |---|---|---|
-| k | 100 | Stability plateau — p_hat std plateaus, MAE flat beyond k=75 |
-| Metric | Manhattan | Sum of absolute differences; avoids single-feature dominance |
-| PCA | None — full feature space | Geometric viability assessment recommended full 22d space |
-| Feature space | 22 features (full) | Race, gender, total_visits, AIDS excluded before standardization |
+| k | 100 | Stability plateau — ŷ std plateaus, MAE flat beyond k=75 |
+| Metric | Manhattan | More robust to outliers than Euclidean |
+| PCA | None | Geometric viability confirmed full 22D space appropriate |
+| Feature space | 22 features | 8 features excluded — see Step 2 table |
 | Target variable | a1c_per_year | A1c test count / visit span years |
 
 ---
 
 ## Key Methodological Decisions
 
-**Demographics excluded from feature space.** Race and gender are not used as matching features. This means gaps reflect residual variation that cannot be explained by clinical similarity — not absolute disparities.
+**Demographics excluded from feature space.** Race and gender are not used as matching features. Observed gaps reflect residual variation unexplained by clinical complexity. This is the primary methodological claim.
 
-**Peer-relative gaps, not absolute rates.** A gap of −0.18 means a patient has 0.18 fewer A1c tests per active year than their clinically similar peers — not that they missed a specific number of tests.
+**Peer-relative gaps, not absolute rates.** A gap of −0.18 means a patient has 0.18 fewer A1c tests per active year than their clinically similar peers. This avoids the need for an external reference standard.
 
-**Visit span as denominator.** A1c rate is normalized by visit span (last − first visit), not calendar time. Patients with short observation windows (<1 year) are excluded.
+**Two-tier compliance standard.** Separate clinical standards for the two diabetes subgroups: ≥2 tests/year for chronic complications, ≥1 test/year for mild/moderate. Empirically confirmed by meaningfully different compliance rates (41.7% vs 27.3%) and supported by clinical guidelines.
 
-**Cannot distinguish missing tests from missing records.** A negative gap may reflect tests ordered but not recorded in the EHR (e.g. performed outside the system) or tests that should have been ordered but were not.
+**Visit span as denominator.** A1c rate normalized by visit span, not calendar time. Short-span patients (<1 year) excluded upstream in SQL.
+
+**Cannot distinguish missing tests from missing records.** Negative gaps may reflect tests not ordered or tests performed outside the system.
 
 ---
 
 ## Limitations
 
-- Observation window is first to last visit date, which may overstate active care time for patients with long gaps in engagement
-- No external validation — findings are hypothesis-generating and should be confirmed in an independent cohort
-- Peer matching validated on clinical features only; social determinants of health are not captured
-- Chart review (Step 9) provides qualitative clinical anchoring but is not statistically powered
+- Observation window is first to last visit date — may overstate active care time for patients with long engagement gaps
+- Per-active-year normalization does not distinguish consistent annual testing from equivalent rates achieved irregularly
+- No external validation — findings are hypothesis-generating
+- Peer matching on clinical features only — social determinants not captured
+- Site-level variation uncontrolled — median patient visited 7 distinct sites, making primary site assignment infeasible
+- Chart review not performed — rule-based concordance is the primary clinical validation
 
 ---
 
 ## Citation
 
 *To be updated upon publication.*
+
+Centers for Disease Control and Prevention. A1C Test for Diabetes and Prediabetes. National Center for Chronic Disease Prevention and Health Promotion, Division of Diabetes Translation. Updated May 15, 2024. https://www.cdc.gov/diabetes/diabetes-testing/prediabetes-a1c-test.html [accessed April 2026].
+
+Kahn MG et al. A harmonized data quality assessment terminology and framework for the secondary use of electronic health record data. EGEMS (Wash DC). 2016;4(1):1244.
+
+Weiskopf NG, Weng C. Methods and dimensions of electronic health record data quality assessment: enabling reuse for clinical research. J Am Med Inform Assoc. 2013;20(1):144–151.

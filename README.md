@@ -17,17 +17,17 @@ The key methodological contribution is the distinction between rule-based and pe
 
 | Group | n | Gap Mean | Gap Median | Directional Stability |
 |---|---|---|---|---|
-| White | 17,299 | +0.049 | −0.098 | 100% (12/12 configs) |
-| Black or African American | 2,169 | +0.170 | −0.043 | 100% (12/12 configs) |
-| Other Race | 582 | −0.135 | −0.161 | 100% (12/12 configs) |
-| Unknown | 6,095 | −0.182 | −0.153 | 100% (12/12 configs) |
+| White | 19,653 | +0.057 | −0.087 | 100% (12/12 configs) |
+| Black or African American | 2,423 | +0.182 | −0.030 | 100% (12/12 configs) |
+| Other Race | 655 | −0.137 | −0.180 | 100% (12/12 configs) |
+| Unknown | 7,110 | −0.169 | −0.133 | 100% (12/12 configs) |
 
 **Validation results:**
 - Synthetic null (300 shuffles): empirical p=0.000 for all primary groups
 - Robustness: 100% direction stability across 12 hyperparameter configurations
-- Rule-based concordance (diabetic patients): Spearman r=0.806 (overall, tier-appropriate compliance)
-  - Mild/Moderate tier (≥1 test/year standard): r=0.830
-  - With Complications tier (≥2 tests/year standard): r=0.813
+- Rule-based concordance (diabetic patients): Spearman r=0.834 (overall, tier-appropriate compliance)
+  - Mild/Moderate tier (≥1 test/year standard): r=0.813
+  - With Complications tier (≥2 tests/year standard): r=0.841
 
 > **Note on clinical chart review:** Chart review (Step 10) was not completed. The primary clinical validation source is the rule-based concordance analysis in `diabetes_stratification.py`, which demonstrated strong correlation between KNN gap scores and calendar-year compliance against established clinical testing standards. This is considered a more rigorous and scalable validation approach than chart review for this study design.
 
@@ -302,9 +302,9 @@ Primary clinical validation and diabetes stratification.
 
 | Comparison | Spearman r | p-value |
 |---|---|---|
-| Mild/Moderate — gap vs compliance_1 | +0.830 | <0.001 |
-| With Complications — gap vs compliance_2 | +0.813 | <0.001 |
-| Combined — gap vs tier_compliance | +0.806 | <0.001 |
+| Mild/Moderate — gap vs compliance_1 | +0.813 | <0.001 |
+| With Complications — gap vs compliance_2 | +0.841 | <0.001 |
+| Combined — gap vs tier_compliance | +0.834 | <0.001 |
 
 **Output:** `outputs/diabetes_analysis/`
 

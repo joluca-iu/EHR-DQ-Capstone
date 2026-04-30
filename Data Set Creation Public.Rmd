@@ -1,0 +1,190 @@
+---
+title: "Full Dataset Creation"
+author: "John Lucaccioni"
+date: "2026-02-24"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+```{R}
+library(tidyverse)
+```
+
+```{R}
+driverPath <- path.expand(DB_DRIVER_PATH)
+
+library(DatabaseConnector)
+connectionDetails <-
+DatabaseConnector::createConnectionDetails(
+    dbms = "postgresql",
+    server = DB_SERVER,
+    user = DB_USER,
+    password = DB_PASSWORD,
+    port = DB_PORT,
+    pathToDriver = driverPath
+  )
+
+conn <- DatabaseConnector::connect(connectionDetails)
+
+DatabaseConnector::dbIsValid(conn)
+```
+
+```{R}
+# patient_selection_filtered.R
+# Pre-filtered cohort selection matching Python pipeline criteria:
+#   1) Has birth date (year, month, day all non-null)
+#   2) Has 2 or more visits
+#   3) Visit span >= 1 year (last - first visit >= 365 days)
+#   4) Age >= 18 at first visit
+# Random sample of 30,000 using seed 0.42
+ 
+dbGetQuery(conn, "SELECT setseed(0.42)")
+ 
+patient_selection <- querySql(conn,
+"WITH visit_stats AS (
+    SELECT
+        person_id,
+        MIN(visit_start_date) AS first_visit,
+        MAX(visit_start_date) AS last_visit,
+        COUNT(*)              AS visit_count
+    FROM riwound.visit_occurrence
+    GROUP BY person_id
+)
+ 
+SELECT
+    p.person_id,
+    gender_c.concept_name    AS gender_concept_name,
+    p.birth_datetime,
+    race_c.concept_name      AS race_concept_name,
+    ethnicity_c.concept_name AS ethnicity_concept_name,
+    v.first_visit,
+    v.last_visit,
+    v.visit_count
+FROM riwound.person p
+JOIN visit_stats v
+    ON p.person_id = v.person_id
+LEFT JOIN riwound.concept gender_c
+    ON p.gender_concept_id = gender_c.concept_id
+LEFT JOIN riwound.concept race_c
+    ON p.race_concept_id = race_c.concept_id
+LEFT JOIN riwound.concept ethnicity_c
+    ON p.ethnicity_concept_id = ethnicity_c.concept_id
+WHERE
+    p.year_of_birth  IS NOT NULL
+    AND p.month_of_birth IS NOT NULL
+    AND p.day_of_birth   IS NOT NULL
+    AND v.visit_count >= 2
+    AND (v.last_visit - v.first_visit) >= INTERVAL '1 year'
+    AND EXTRACT(YEAR FROM AGE(v.first_visit,
+            MAKE_DATE(p.year_of_birth, p.month_of_birth, p.day_of_birth)
+        )) >= 18
+ORDER BY RANDOM()
+LIMIT 30000"
+)
+ 
+patient_selection$person_id <- as.character(patient_selection$person_id)
+patient_ids <- paste(patient_selection$person_id, collapse = ",")
+ 
+cat(sprintf("Filtered cohort: %d patients\n", nrow(patient_selection)))
+```
+
+```{R}
+death_ids <- paste(patient_selection$person_id, collapse = ",")
+
+death_data <- querySql(conn,
+  paste0("SELECT 
+    person_id,
+    death_date
+  FROM riwound.death
+  WHERE person_id IN (", death_ids, ")")
+)
+
+patient_selection <- merge(patient_selection, death_data, by = "person_id", all.x = TRUE)
+write_csv(patient_selection, "raw_data_tables/patient_selection.csv")
+```
+
+
+
+
+
+```{R}
+patient_ids <- paste(patient_selection$person_id, collapse = ",")
+
+visit_data <- querySql(conn,
+  paste0("SELECT
+      v.visit_occurrence_id,
+      v.person_id,
+      visit_c.concept_name AS visit_concept_name,
+      v.visit_start_date,
+      v.visit_end_date,
+      visit_type_c.concept_name AS visit_type_concept_name,
+      cs.care_site_name
+   FROM riwound.visit_occurrence v
+   LEFT JOIN riwound.concept visit_c
+       ON v.visit_concept_id = visit_c.concept_id
+   LEFT JOIN riwound.concept visit_type_c
+       ON v.visit_type_concept_id = visit_type_c.concept_id
+   LEFT JOIN riwound.care_site cs
+       ON v.care_site_id = cs.care_site_id
+   WHERE v.person_id IN (", patient_ids, ")
+     ")
+)
+```
+
+```{R}
+visit_data <- visit_data %>%
+  group_by(person_id) %>%
+  mutate(
+    first_visit_date = min(as.Date(visit_start_date)),
+    last_visit_date  = max(as.Date(visit_start_date))
+  ) %>%
+  ungroup()
+write_csv(visit_data, "raw_data_tables/visit_data.csv")
+```
+
+```{R}
+measurement_data <- querySql(conn,
+  paste0("
+  SELECT
+      m.measurement_id,
+      m.person_id,
+      meas_c.concept_name AS measurement_concept_name,
+      m.measurement_concept_id,
+      m.measurement_date,
+      m.measurement_datetime,
+      op_c.concept_name AS operator_concept_name,
+      m.value_as_number,
+      val_c.concept_name AS value_as_concept_name,
+      unit_c.concept_name AS unit_concept_name,
+      m.range_low,
+      m.range_high,
+      m.visit_occurrence_id
+   FROM riwound.measurement m
+   LEFT JOIN riwound.concept meas_c
+       ON m.measurement_concept_id = meas_c.concept_id
+   LEFT JOIN riwound.concept op_c
+       ON m.operator_concept_id = op_c.concept_id
+   LEFT JOIN riwound.concept val_c
+       ON m.value_as_concept_id = val_c.concept_id
+   LEFT JOIN riwound.concept unit_c
+       ON m.unit_concept_id = unit_c.concept_id
+   WHERE m.person_id IN (", patient_ids, ")
+     AND m.measurement_concept_id IN (3004410, 3005673, 3007263)
+  ")
+) %>%
+  left_join(
+    visit_data %>% distinct(person_id, last_visit_date, first_visit_date),
+    by = "person_id"
+  )
+
+
+write_excel_csv(measurement_data, "raw_data_tables/measurement_data.csv")
+```
+
+
+
+

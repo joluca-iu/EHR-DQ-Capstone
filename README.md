@@ -110,9 +110,9 @@ project/
 
 Two R scripts must be run first in an R environment connected to the OMOP database:
 
-1. **patient_selection_filtered.R** — queries the OMOP `person` and `visit_occurrence` tables with all inclusion filters applied in SQL (birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit), producing a pre-filtered random sample of 30,000 patients. Writes `raw_data_tables/patient_selection.csv`.
+1. **Data Set Creation Public.Rmd** — queries the OMOP tables with all inclusion filters applied in SQL (birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit), producing a pre-filtered random sample of 30,000 patients.
 
-2. **charlson_scoring.R** — computes Charlson Comorbidity Index scores from `condition_occurrence` using concept ancestry, restricted to the patients in `patient_selection.csv`. Produces:
+2. **Charlson Comorbidity Public.Rmd** — computes Charlson Comorbidity Index scores from `condition_occurrence` using concept ancestry, restricted to the patients in `patient_selection.csv`. Produces:
    - `raw_data_tables/charlson_scores_per_person.csv`
    - `raw_data_tables/charlson_scores_per_person_timeline.csv`
 
@@ -176,12 +176,12 @@ RUN_CHART_REVIEW         = False  # Step 10 — not used (see validation note)
 
 ## Pipeline Steps in Detail
 
-### Pre-pipeline: patient_selection_filtered.R
-Queries OMOP tables to produce a pre-filtered random sample of 30,000 patients. Inclusion filters applied in SQL: birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit. Random seed: `setseed(0.42)`. Writes `raw_data_tables/patient_selection.csv`.
+### Pre-pipeline: Data Set Creation Public.Rmd
+Queries OMOP tables to produce a pre-filtered random sample of 30,000 patients. Inclusion filters applied in SQL: birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit. Random seed: `setseed(0.42)`. Writes `raw_data_tables/patient_selection.csv` and other raw data tables.
 
 ---
 
-### Pre-pipeline: charlson_scoring.R
+### Pre-pipeline: Charleson Comorbidity Public.Rmd
 Computes Charlson Comorbidity Index scores from the OMOP `condition_occurrence` table using concept ancestry, restricted to patients in `patient_selection.csv`. Applies standard post-scoring exclusion rules. Writes scores and a diagnosis timeline with first diagnosis dates per patient.
 
 ---

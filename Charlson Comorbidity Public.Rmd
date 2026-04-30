@@ -1,0 +1,348 @@
+---
+title: "finalcmbd"
+author: "John Lucaccioni"
+date: "2026-02-25"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{R}
+driverPath <- path.expand(DB_DRIVER_PATH)
+
+library(DatabaseConnector)
+connectionDetails <-
+DatabaseConnector::createConnectionDetails(
+    dbms = "postgresql",
+    server = DB_SERVER,
+    user = DB_USER,
+    password = DB_PASSWORD,
+    port = DB_PORT,
+    pathToDriver = driverPath
+  )
+
+conn <- DatabaseConnector::connect(connectionDetails)
+
+DatabaseConnector::dbIsValid(conn)
+```
+
+
+```{R}
+library(dplyr)
+```
+
+```{R}
+# ── PARAMETERS ────────────────────────────────────────────────────────────────
+
+cdm_database_schema <- "riwound"
+
+output_csv_path     <- "raw_data_tables/charlson_scores_per_person.csv"
+
+# ── PATIENT SELECTION ─────────────────────────────────────────────────────────
+
+patient_selection <- read.csv("raw_data_tables/patient_selection.csv")
+
+personIds      <- as.numeric(patient_selection$person_id)
+
+personIdString <- paste(personIds, collapse = ",")
+
+cat("=== DIAG 1: Patient selection ===\n")
+cat("Rows:         ", nrow(patient_selection), "\n")
+cat("Distinct IDs: ", length(unique(personIds)), "\n")
+cat("Sample IDs:   ", head(personIds, 5), "\n\n")
+
+# ── STEP 1: Charlson scoring table ────────────────────────────────────────────
+
+charlson_scoring <- data.frame(
+  diag_category_id   = 1:17,
+  diag_category_name = c(
+    "Myocardial infarction", "Congestive heart failure", "Peripheral vascular disease",
+    "Cerebrovascular disease", "Dementia", "Chronic pulmonary disease",
+    "Rheumatologic disease", "Peptic ulcer disease", "Mild liver disease",
+    "Diabetes (mild to moderate)", "Diabetes with chronic complications",
+    "Hemoplegia or paralegia", "Renal disease", "Any malignancy",
+    "Moderate to severe liver disease", "Metastatic solid tumor", "AIDS"
+  ),
+  weight = c(1,1,1,1,1,1,1,1,1,1,2,2,2,2,3,6,6)
+)
+
+# ── STEP 2: Charlson concept IDs from concept_ancestor ────────────────────────
+
+ancestor_ids <- list(
+  "1"  = c(4329847),
+  "2"  = c(316139),
+  "3"  = c(321052),
+  "4"  = c(381591, 434056),
+  "5"  = c(4182210),
+  "6"  = c(4063381),
+  "7"  = c(257628, 134442, 80800, 80809, 256197, 255348),
+  "8"  = c(4247120),
+  "9"  = c(4064161, 4212540),
+  "10" = c(201820),
+  "11" = c(443767, 442793),
+  "12" = c(192606, 374022),
+  "13" = c(4030518),
+  "14" = c(443392),
+  "15" = c(4245975, 4029488, 192680, 24966),
+  "16" = c(432851),
+  "17" = c(439727)
+)
+
+charlson_concepts <- lapply(names(ancestor_ids), function(cat_id) {
+  ids <- paste(ancestor_ids[[cat_id]], collapse = ", ")
+  sql <- sprintf(
+    "SELECT %s AS diag_category_id, descendant_concept_id AS concept_id
+     FROM %s.concept_ancestor
+     WHERE ancestor_concept_id IN (%s)",
+    cat_id, cdm_database_schema, ids
+  )
+  querySql(conn, sql)
+}) |> bind_rows() |>
+  mutate(
+    diag_category_id = as.integer(diag_category_id),
+    concept_id       = as.numeric(concept_id)
+  )
+
+cat("=== DIAG 2: charlson_concepts before dedup ===\n")
+cat("Rows:              ", nrow(charlson_concepts), "\n")
+cat("Distinct concepts: ", length(unique(charlson_concepts$concept_id)), "\n\n")
+
+# ── STEP 2b: Deduplicate charlson_concepts ────────────────────────────────────
+# If a concept maps to multiple categories keep only the highest weighted one
+
+charlson_concepts <- charlson_concepts |>
+  inner_join(charlson_scoring, by = "diag_category_id") |>
+  arrange(concept_id, desc(weight), diag_category_id) |>
+  group_by(concept_id) |>
+  summarise(
+    diag_category_id = first(diag_category_id),
+    weight           = first(weight),
+    .groups          = "drop"
+  ) |>
+  select(diag_category_id, concept_id)
+
+cat("=== DIAG 3: charlson_concepts after dedup ===\n")
+cat("Rows:              ", nrow(charlson_concepts), "\n")
+cat("Distinct concepts: ", length(unique(charlson_concepts$concept_id)), "\n")
+
+stopifnot("ERROR: Concepts still duplicated after dedup!" =
+            !any(duplicated(charlson_concepts$concept_id)))
+cat("Deduplication verified successfully\n\n")
+
+# ── STEP 3: Pull matching conditions from DB ───────────────────────────────────
+# No lookback window — all historical conditions used.
+# Standard Charlson methodology does not restrict to a fixed lookback window;
+# chronic conditions are considered lifetime diagnoses.
+# Pull earliest condition_start_date per (person_id, condition_concept_id)
+# for use in the diagnosis timeline output.
+
+charlson_concept_ids <- paste(unique(charlson_concepts$concept_id), collapse = ",")
+
+person_conditions <- querySql(conn, sprintf(
+  "SELECT co.person_id,
+          co.condition_concept_id,
+          MIN(co.condition_start_date) AS first_diagnosis_date
+   FROM %s.condition_occurrence co
+   WHERE co.person_id IN (%s)
+   AND co.condition_concept_id IN (%s)
+   GROUP BY co.person_id, co.condition_concept_id",
+  cdm_database_schema,
+  personIdString,
+  charlson_concept_ids
+)) |>
+  mutate(
+    person_id            = as.numeric(person_id),
+    condition_concept_id = as.numeric(condition_concept_id),
+    first_diagnosis_date = as.Date(first_diagnosis_date)
+  )
+
+cat("=== DIAG 4: person_conditions ===\n")
+cat("Rows:              ", nrow(person_conditions), "\n")
+cat("Distinct patients: ", length(unique(person_conditions$person_id)), "\n\n")
+
+# ── STEP 4: Map conditions to Charlson categories ─────────────────────────────
+# distinct(person_id, diag_category_id) ensures each category is counted
+# once and only once per person. For each category, keep the earliest
+# first_diagnosis_date across all concept codes in that category.
+
+scored <- person_conditions |>
+  inner_join(charlson_concepts, by = c("condition_concept_id" = "concept_id")) |>
+  group_by(person_id, diag_category_id) |>
+  summarise(
+    first_diagnosis_date = min(first_diagnosis_date, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  inner_join(charlson_scoring, by = "diag_category_id")
+
+cat("=== DIAG 5: scored before exclusion rules ===\n")
+cat("Rows:                     ", nrow(scored), "\n")
+cat("Distinct patients:        ", length(unique(scored$person_id)), "\n")
+cat("Max categories per person:", max(table(scored$person_id)), "\n")
+
+stopifnot("ERROR: A person has more than 17 Charlson categories!" =
+            max(table(scored$person_id)) <= 17)
+cat("Category count verified successfully\n\n")
+
+# ── STEP 4b: Post-scoring exclusion rules ─────────────────────────────────────
+# Standard Charlson methodology specifies:
+#   - If "Diabetes with chronic complications" (cat 11) is present,
+#     exclude "Diabetes (mild to moderate)" (cat 10) — avoid double counting
+#   - If "Moderate to severe liver disease" (cat 15) is present,
+#     exclude "Mild liver disease" (cat 9) — avoid double counting
+#
+# These exclusions are necessary because a patient may have concept codes
+# for both the mild and severe form of the same condition. Without exclusion,
+# both categories would be scored independently, inflating the total.
+
+# Identify patients with the more severe category present
+patients_with_dm_complications  <- scored |>
+  filter(diag_category_id == 11) |>
+  pull(person_id) |>
+  unique()
+
+patients_with_severe_liver      <- scored |>
+  filter(diag_category_id == 15) |>
+  pull(person_id) |>
+  unique()
+
+n_dm_excluded    <- scored |>
+  filter(diag_category_id == 10, person_id %in% patients_with_dm_complications) |>
+  nrow()
+
+n_liver_excluded <- scored |>
+  filter(diag_category_id == 9,  person_id %in% patients_with_severe_liver) |>
+  nrow()
+
+cat("=== DIAG 5b: Exclusion rules ===\n")
+cat("Patients with diabetes complications (cat 11): ",
+    length(patients_with_dm_complications), "\n")
+cat("  → Removing mild diabetes (cat 10) for these patients: ",
+    n_dm_excluded, " rows removed\n")
+cat("Patients with severe liver disease (cat 15):   ",
+    length(patients_with_severe_liver), "\n")
+cat("  → Removing mild liver disease (cat 9) for these patients: ",
+    n_liver_excluded, " rows removed\n\n")
+
+scored <- scored |>
+  filter(
+    !(diag_category_id == 10 & person_id %in% patients_with_dm_complications),
+    !(diag_category_id == 9  & person_id %in% patients_with_severe_liver)
+  )
+
+cat("=== DIAG 5c: scored after exclusion rules ===\n")
+cat("Rows:                     ", nrow(scored), "\n")
+cat("Distinct patients:        ", length(unique(scored$person_id)), "\n\n")
+
+# ── STEP 5: Sum weights per person ────────────────────────────────────────────
+
+charlson_data <- scored |>
+  group_by(person_id) |>
+  summarise(charlson_score = sum(weight), .groups = "drop")
+
+# ── STEP 5b: Build detailed output with category names collapsed ──────────────
+
+charlson_detailed <- data.frame(person_id = personIds) |>
+  mutate(person_id = as.numeric(person_id)) |>
+  left_join(charlson_data, by = "person_id") |>
+  mutate(charlson_score = if_else(is.na(charlson_score), 0L, as.integer(charlson_score))) |>
+  left_join(
+    scored |>
+      group_by(person_id) |>
+      summarise(
+        diag_category_names = paste(sort(diag_category_name), collapse = "; "),
+        .groups = "drop"
+      ),
+    by = "person_id"
+  ) |>
+  mutate(diag_category_names = if_else(is.na(diag_category_names), "None", diag_category_names))
+
+cat("=== DIAG 6: charlson_detailed ===\n")
+cat("Rows:             ", nrow(charlson_detailed), "\n")
+cat("Distinct patients:", length(unique(charlson_detailed$person_id)), "\n\n")
+print(head(charlson_detailed, 10))
+
+# ── STEP 5c: Build diagnosis timeline output ──────────────────────────────────
+# One row per (person_id, diag_category_name) with first diagnosis date.
+# Used for chart review so clinicians can see when each condition was diagnosed.
+# Excludes patients with no Charlson conditions.
+
+charlson_timeline <- scored |>
+  select(person_id, diag_category_name, diag_category_id, weight,
+         first_diagnosis_date) |>
+  arrange(person_id, first_diagnosis_date, diag_category_id)
+
+cat("=== DIAG 6b: charlson_timeline ===\n")
+cat("Rows:             ", nrow(charlson_timeline), "\n")
+cat("Distinct patients:", length(unique(charlson_timeline$person_id)), "\n")
+cat("Sample:\n")
+print(head(charlson_timeline, 10))
+
+# ── STEP 6: Sanity checks ─────────────────────────────────────────────────────
+
+cat("=== DIAG 7: Sanity checks ===\n")
+cat("Patients with score = 0:  ", sum(charlson_detailed$charlson_score == 0), "\n")
+cat("Patients with score > 10: ", sum(charlson_detailed$charlson_score > 10), "\n")
+cat("Patients with score > 14: ", sum(charlson_detailed$charlson_score > 14), "\n")
+cat("Max score:                ", max(charlson_detailed$charlson_score), "\n")
+
+# Verify no patient has both cat 10 and cat 11
+dm_double <- scored |>
+  group_by(person_id) |>
+  filter(any(diag_category_id == 10) & any(diag_category_id == 11)) |>
+  nrow()
+cat("Patients with both dm cat 10 and 11 (should be 0): ", dm_double, "\n")
+
+# Verify no patient has both cat 9 and cat 15
+liver_double <- scored |>
+  group_by(person_id) |>
+  filter(any(diag_category_id == 9) & any(diag_category_id == 15)) |>
+  nrow()
+cat("Patients with both liver cat 9 and 15 (should be 0): ", liver_double, "\n")
+
+stopifnot("ERROR: Diabetes double-counting detected!"    = dm_double    == 0)
+stopifnot("ERROR: Liver disease double-counting detected!" = liver_double == 0)
+cat("Double-counting verification passed\n\n")
+
+cat("Score distribution:\n")
+print(table(charlson_detailed$charlson_score))
+
+# ── STEP 7: Write outputs ──────────────────────────────────────────────────────
+
+write.csv(charlson_detailed,
+          output_csv_path,
+          row.names = FALSE)
+message("Done. Charlson scores written to: ", output_csv_path)
+
+timeline_csv_path <- sub("\\.csv$", "_timeline.csv", output_csv_path)
+write.csv(charlson_timeline,
+          timeline_csv_path,
+          row.names = FALSE)
+message("Done. Charlson diagnosis timeline written to: ", timeline_csv_path)
+```
+
+```{R}
+library(ggplot2)
+
+ggplot(charlson_data, aes(x = charlson_score)) +
+  geom_histogram(binwidth = 1, fill = "steelblue", color = "white") +
+  scale_x_continuous(breaks = seq(0, max(charlson_data$charlson_score), by = 1)) +
+  labs(
+    title = "Distribution of Charlson Comorbidity Scores",
+    x = "Charlson Score",
+    y = "Number of Patients"
+  ) +
+  theme_minimal()
+```
+
+```{R}
+ggsave(
+  filename = "raw_data_tables/charlson_score_distribution.pdf",
+  plot = last_plot(),
+  width = 10,
+  height = 6
+)
+```
+
+

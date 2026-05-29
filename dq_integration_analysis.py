@@ -3,39 +3,29 @@ dq_integration_analysis.py
 ===========================
 Cross-model data quality integration analysis.
 
-Combines completeness, plausibility, temporal timing, and COCI outputs
-to examine whether data quality issues co-occur across dimensions.
-
-Two analyses:
-  1. Patient-level overlap (restricted to cohort intersection)
-     - High-risk overlap: how many models flag each patient
-     - Spearman correlation matrix of score_percentile across all model pairs
-     - Race breakdown of multi-flagged patients
-
-  2. Race subgroup comparison
-     - Mean score_percentile by race group per model
-     - Proportion high-risk by race group per model
+Produces two sets of 5 plots:
+  Set A — all_models: Completeness, Plausibility, Temporal Timing, COCI
+  Set B — no_coci:    Completeness, Plausibility, Temporal Timing
 
 Inputs (from outputs/integration/):
   completeness_patient_risk.csv
-  plausibility_patient_risk.csv
+  plausibility_patient_risk_full.csv
   DG_temporal_timing_patient_risk.csv
   coci_patient_risk.csv
   completeness_race_subgroup.csv
-  plausibility_race_subgroup.csv
+  plausibility_race_subgroup_full.csv
   DG_temporal_timing_race_subgroup.csv
   coci_race_subgroup.csv
 
 Outputs (to outputs/integration_output/):
-  patient_overlap_summary.csv
-  spearman_correlation_matrix.csv
-  race_comparison_summary.csv
-  plots/
-    1_high_risk_overlap_counts.png
-    2_high_risk_overlap_by_race.png
-    3_spearman_correlation_heatmap.png
-    4_race_mean_percentile.png
-    5_race_pct_high_risk.png
+  all_models/   — 5 plots with all 4 models
+  no_coci/      — 5 plots with 3 models (no COCI)
+  patient_overlap_all_models.csv
+  patient_overlap_no_coci.csv
+  spearman_all_models.csv
+  spearman_no_coci.csv
+  race_comparison_all_models.csv
+  race_comparison_no_coci.csv
 """
 
 import matplotlib
@@ -44,7 +34,6 @@ matplotlib.use("Agg")
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
 import os
 from scipy import stats
 from itertools import combinations
@@ -52,17 +41,35 @@ from itertools import combinations
 INPUT_DIR  = "outputs/integration"
 OUTPUT_DIR = "outputs/integration_output"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
-os.makedirs(f"{OUTPUT_DIR}/plots", exist_ok=True)
+os.makedirs(f"{OUTPUT_DIR}/all_models", exist_ok=True)
+os.makedirs(f"{OUTPUT_DIR}/no_coci",    exist_ok=True)
 
 # ── Model definitions ─────────────────────────────────────────────────────────
-MODELS = {
-    "completeness":       "Completeness",
-    "DG_temporal_timing": "Temporal Timing",
-    "coci":               "COCI",
+# key = file prefix, value = display label
+ALL_MODELS = {
+    "completeness":            "Completeness",
+    "plausibility_full":       "Plausibility",
+    "DG_temporal_timing":      "Temporal Timing",
+    "coci":                    "COCI",
+}
+
+NO_COCI_MODELS = {
+    "completeness":            "Completeness",
+    "plausibility_full":       "Plausibility",
+    "DG_temporal_timing":      "Temporal Timing",
+}
+
+# Custom filenames for models whose file prefix differs from key
+FILE_OVERRIDES = {
+    "plausibility_full": "plausibility_patient_risk_full",
+}
+RACE_FILE_OVERRIDES = {
+    "plausibility_full": "plausibility_race_subgroup_full",
 }
 
 MODEL_COLORS = {
     "Completeness":    "#2171b5",
+    "Plausibility":    "#d73027",
     "Temporal Timing": "#1a9850",
     "COCI":            "#e6550d",
 }
@@ -125,8 +132,8 @@ plt.rcParams.update({
     "axes.labelsize":   10, "xtick.labelsize":  9, "ytick.labelsize": 9,
 })
 
-def _save(fig, name):
-    path = f"{OUTPUT_DIR}/plots/{name}.png"
+def _save(fig, name, plot_dir):
+    path = f"{OUTPUT_DIR}/{plot_dir}/{name}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight", facecolor=BG)
     plt.close(fig)
     print(f"  ✓  {path}")
@@ -135,13 +142,14 @@ def _save(fig, name):
 # =============================================================================
 # 1. LOAD DATA
 # =============================================================================
-def load_patient_data():
+def load_patient_data(models):
     print("=" * 60)
     print("Loading patient-level data...")
 
     dfs = {}
-    for key, label in MODELS.items():
-        path = f"{INPUT_DIR}/{key}_patient_risk.csv"
+    for key, label in models.items():
+        fname = FILE_OVERRIDES.get(key, f"{key}_patient_risk")
+        path  = f"{INPUT_DIR}/{fname}.csv"
         if not os.path.exists(path):
             print(f"  ⚠ Missing: {path} — skipping {label}")
             continue
@@ -149,7 +157,6 @@ def load_patient_data():
         df["person_id"] = df["person_id"].apply(
             lambda x: str(int(float(x))) if pd.notna(x) else ""
         )
-        # Print raw race values before mapping so mismatches are visible
         if "race" in df.columns:
             raw_vals = df["race"].value_counts(dropna=False).to_dict()
             print(f"  {label:<20}  raw race values: {raw_vals}")
@@ -165,11 +172,12 @@ def load_patient_data():
     return dfs
 
 
-def load_race_data():
+def load_race_data(models):
     print("\nLoading race subgroup data...")
     dfs = {}
-    for key, label in MODELS.items():
-        path = f"{INPUT_DIR}/{key}_race_subgroup.csv"
+    for key, label in models.items():
+        fname = RACE_FILE_OVERRIDES.get(key, f"{key}_race_subgroup")
+        path  = f"{INPUT_DIR}/{fname}.csv"
         if not os.path.exists(path):
             continue
         df = pd.read_csv(path)
@@ -232,132 +240,106 @@ def build_intersection(dfs):
 # =============================================================================
 # 3. PATIENT-LEVEL OVERLAP
 # =============================================================================
-def patient_overlap(dfs, common_ids):
+def patient_overlap(dfs, common_ids, run_label):
     print("\n" + "=" * 60)
-    print("Computing patient-level overlap...")
+    print(f"Computing patient-level overlap [{run_label}]...")
 
-    # Build wide dataframe: one row per patient, one column per model
     base = pd.DataFrame({"person_id": list(common_ids)})
-
     for label, df in dfs.items():
-        sub = df[["person_id", "score_percentile", "is_high_risk", "race"]].copy()
-        sub.columns = ["person_id",
-                       f"{label}_pct",
-                       f"{label}_high_risk",
-                       "race"]
-        base = base.merge(sub[["person_id", f"{label}_pct", f"{label}_high_risk"]],
-                          on="person_id", how="left")
+        sub = df[["person_id", "score_percentile", "is_high_risk"]].copy()
+        sub.columns = ["person_id", f"{label}_pct", f"{label}_high_risk"]
+        base = base.merge(sub, on="person_id", how="left")
 
-    # Merge race from completeness (or first available)
     for label, df in dfs.items():
         if "race" in df.columns:
             base = base.merge(df[["person_id", "race"]], on="person_id", how="left")
             break
 
-    # Count flags per patient
     high_risk_cols = [f"{label}_high_risk" for label in dfs]
     base["n_flags"] = base[high_risk_cols].sum(axis=1)
 
     print(f"\n  Patients flagged by N models:")
     for n in range(len(dfs) + 1):
         count = (base["n_flags"] == n).sum()
-        pct   = count / len(base)
-        print(f"    {n} models: {count:,}  ({pct:.1%})")
+        print(f"    {n} models: {count:,}  ({count/len(base):.1%})")
 
-    # Save
-    pct_cols   = [f"{label}_pct" for label in dfs]
-    flag_cols  = [f"{label}_high_risk" for label in dfs]
+    pct_cols  = [f"{label}_pct"        for label in dfs]
+    flag_cols = [f"{label}_high_risk"  for label in dfs]
     out = base[["person_id", "race", "n_flags"] + pct_cols + flag_cols]
-    out.to_csv(f"{OUTPUT_DIR}/patient_overlap_summary.csv", index=False)
-    print(f"\n  ✓ patient_overlap_summary.csv  ({len(out):,} patients)")
-
+    out.to_csv(f"{OUTPUT_DIR}/patient_overlap_{run_label}.csv", index=False)
+    print(f"\n  ✓ patient_overlap_{run_label}.csv  ({len(out):,} patients)")
     return base
 
 
 # =============================================================================
 # 4. SPEARMAN CORRELATION MATRIX
 # =============================================================================
-def spearman_matrix(base, dfs):
+def spearman_matrix(base, dfs, run_label):
     print("\n" + "=" * 60)
-    print("Computing Spearman correlation matrix...")
+    print(f"Computing Spearman correlation matrix [{run_label}]...")
 
-    labels    = list(dfs.keys())
-    pct_cols  = [f"{label}_pct" for label in labels]
-    n         = len(labels)
-    r_matrix  = np.ones((n, n))
-    p_matrix  = np.zeros((n, n))
+    labels   = list(dfs.keys())
+    pct_cols = [f"{label}_pct" for label in labels]
+    n        = len(labels)
+    r_matrix = np.ones((n, n))
+    p_matrix = np.zeros((n, n))
 
     rows = []
     for i, j in combinations(range(n), 2):
-        col_i = pct_cols[i]
-        col_j = pct_cols[j]
-        valid = base[[col_i, col_j]].dropna()
-        r, p  = stats.spearmanr(valid[col_i], valid[col_j])
+        valid = base[[pct_cols[i], pct_cols[j]]].dropna()
+        r, p  = stats.spearmanr(valid[pct_cols[i]], valid[pct_cols[j]])
         r_matrix[i, j] = r_matrix[j, i] = r
         p_matrix[i, j] = p_matrix[j, i] = p
-        rows.append({
-            "model_a": labels[i], "model_b": labels[j],
-            "spearman_r": round(float(r), 4),
-            "p_value":    round(float(p), 6),
-            "n":          len(valid),
-        })
+        rows.append({"model_a": labels[i], "model_b": labels[j],
+                     "spearman_r": round(float(r), 4),
+                     "p_value":    round(float(p), 6),
+                     "n":          len(valid)})
         print(f"  {labels[i]:<22} × {labels[j]:<22}  r={r:+.3f}  p={p:.4f}  n={len(valid):,}")
 
-    # Save CSV
-    corr_df = pd.DataFrame(rows)
-    corr_df.to_csv(f"{OUTPUT_DIR}/spearman_correlation_matrix.csv", index=False)
-    print(f"\n  ✓ spearman_correlation_matrix.csv")
+    pd.DataFrame(rows).to_csv(f"{OUTPUT_DIR}/spearman_{run_label}.csv", index=False)
+    print(f"\n  ✓ spearman_{run_label}.csv")
 
-    # Plot heatmap
-    fig, ax = plt.subplots(figsize=(7, 6), facecolor=BG)
-    fig.suptitle("Spearman Correlation — Risk Percentile Across DQ Dimensions\n"
-                 "Score percentile within each model (higher = more anomalous)",
+    fig, ax = plt.subplots(figsize=(max(6, n*1.8), max(5, n*1.5)), facecolor=BG)
+    fig.suptitle(f"Spearman Correlation — Risk Percentile Across DQ Dimensions\n"
+                 f"({run_label.replace('_', ' ').title()})",
                  fontsize=11, fontweight="bold")
-
     im = ax.imshow(r_matrix, cmap="RdYlGn", vmin=-1, vmax=1, aspect="auto")
-    ax.set_xticks(range(n))
-    ax.set_yticks(range(n))
+    ax.set_xticks(range(n)); ax.set_yticks(range(n))
     ax.set_xticklabels(labels, rotation=30, ha="right", fontsize=9)
     ax.set_yticklabels(labels, fontsize=9)
-
     for i in range(n):
         for j in range(n):
-            val  = r_matrix[i, j]
-            pval = p_matrix[i, j]
-            sig  = "***" if pval < 0.001 else "**" if pval < 0.01 else "*" if pval < 0.05 else ""
-            ax.text(j, i, f"{val:.3f}{sig}",
-                    ha="center", va="center", fontsize=9,
+            val = r_matrix[i, j]; pval = p_matrix[i, j]
+            sig = "***" if pval < 0.001 else "**" if pval < 0.01 else "*" if pval < 0.05 else ""
+            ax.text(j, i, f"{val:.3f}{sig}", ha="center", va="center", fontsize=9,
                     color="white" if abs(val) > 0.6 else "black", fontweight="bold")
-
     plt.colorbar(im, ax=ax, label="Spearman r", shrink=0.8)
-    ax.text(0.99, -0.12, "* p<0.05  ** p<0.01  *** p<0.001",
-            transform=ax.transAxes, ha="right", fontsize=8, color=GRAY)
+    ax.text(0.99, 0.01, "* p<0.05  ** p<0.01  *** p<0.001",
+            transform=ax.transAxes, ha="right", va="bottom", fontsize=8, color=GRAY,
+            bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#cccccc", alpha=0.8))
     plt.tight_layout()
-    _save(fig, "3_spearman_correlation_heatmap")
-
+    _save(fig, "3_spearman_correlation_heatmap", run_label)
     return r_matrix, labels
 
 
 # =============================================================================
 # 5. HIGH-RISK OVERLAP PLOTS
 # =============================================================================
-def plot_overlap(base, dfs):
+def plot_overlap(base, dfs, run_label):
     print("\n" + "=" * 60)
-    print("Plotting high-risk overlap...")
+    print(f"Plotting high-risk overlap [{run_label}]...")
 
     labels = list(dfs.keys())
 
     # ── Plot 1: Distribution of flag count ───────────────────────────────────
     fig, ax = plt.subplots(figsize=(8, 5), facecolor=BG)
-    fig.suptitle("High-Risk Patient Overlap Across DQ Dimensions\n"
-                 "High-risk = score_percentile ≥ 90 within each model",
+    fig.suptitle(f"High-Risk Patient Overlap Across DQ Dimensions\n"
+                 f"High-risk = score_percentile ≥ 90 within each model  ({run_label.replace('_',' ').title()})",
                  fontsize=11, fontweight="bold")
-
     flag_counts = base["n_flags"].value_counts().sort_index()
     colors_bar  = ["#cccccc", "#fdcc8a", "#fc8d59", "#b30000"]
     bars = ax.bar(flag_counts.index, flag_counts.values,
-                  color=colors_bar[:len(flag_counts)],
-                  edgecolor="white", alpha=0.9)
+                  color=colors_bar[:len(flag_counts)], edgecolor="white", alpha=0.9)
     for bar, n in zip(bars, flag_counts.values):
         ax.text(bar.get_x() + bar.get_width()/2,
                 bar.get_height() + len(base) * 0.003,
@@ -367,14 +349,13 @@ def plot_overlap(base, dfs):
     ax.set_title(f"Flag Count Distribution  (n={len(base):,} intersection)")
     ax.set_xticks(range(len(dfs) + 1))
     plt.tight_layout()
-    _save(fig, "1_high_risk_overlap_counts")
+    _save(fig, "1_high_risk_overlap_counts", run_label)
 
-    # ── Plot 3: Per-model flag rate by race ───────────────────────────────────
+    # ── Plot 2: Per-model flag rate by race ───────────────────────────────────
     fig, ax = plt.subplots(figsize=(11, 6), facecolor=BG)
-    fig.suptitle("High-Risk Rate by Race Group — Per Model\n"
-                 "Proportion of each race group flagged as high-risk (≥90th pct) per model",
+    fig.suptitle(f"High-Risk Rate by Race Group — Per Model  ({run_label.replace('_',' ').title()})\n"
+                 f"Proportion of each race group flagged as high-risk (≥90th pct) per model",
                  fontsize=11, fontweight="bold")
-
     x = np.arange(len(RACE_GROUPS))
     w = 0.2
     for i, label in enumerate(labels):
@@ -384,7 +365,6 @@ def plot_overlap(base, dfs):
                 for r in RACE_GROUPS]
         ax.bar(x + (i - len(labels)/2 + 0.5) * w, vals, width=w,
                color=MODEL_COLORS[label], edgecolor="white", alpha=0.85, label=label)
-
     ax.axhline(0.10, color="black", lw=1.2, ls="--", alpha=0.5,
                label="Expected rate (10th pct threshold)")
     ax.set_xticks(x)
@@ -392,60 +372,74 @@ def plot_overlap(base, dfs):
     ax.set_ylabel("Proportion High-Risk")
     ax.legend(fontsize=8, bbox_to_anchor=(1.01, 1), loc="upper left")
     plt.tight_layout()
-    _save(fig, "2_high_risk_overlap_by_race")
+    _save(fig, "2_high_risk_overlap_by_race", run_label)
 
 
 # =============================================================================
 # 6. RACE SUBGROUP COMPARISON
 # =============================================================================
-def race_comparison(race_dfs):
+def race_comparison(race_dfs, base, run_label):
     print("\n" + "=" * 60)
-    print("Computing race subgroup comparison...")
+    print(f"Computing race subgroup comparison [{run_label}]...")
 
-    # Stack all race files
-    all_rows = []
-    for label, df in race_dfs.items():
-        df = df.copy()
-        df["model_label"] = label
-        all_rows.append(df)
-    combined = pd.concat(all_rows, ignore_index=True)
-    combined["race"] = combined["race"].str.strip()
-
-    # Save summary CSV
-    summary = combined[combined["race"].isin(RACE_GROUPS)].copy()
-    out_cols = [c for c in ["model_label", "model", "race", "n",
-                             "mean_score_percentile", "pct_high_risk",
-                             "median_score_percentile"] if c in summary.columns]
-    summary[out_cols].sort_values(["race", "model_label"]).to_csv(
-        f"{OUTPUT_DIR}/race_comparison_summary.csv", index=False
-    )
-    print(f"  ✓ race_comparison_summary.csv")
-
+    n_intersection = len(base)
     labels = list(race_dfs.keys())
-
-    # ── Plot 4: Mean score percentile by race ─────────────────────────────────
-    fig, ax = plt.subplots(figsize=(11, 6), facecolor=BG)
-    fig.suptitle("Mean Risk Percentile by Race Group — All DQ Dimensions\n"
-                 "Higher = ranked more anomalous within that model's distribution",
-                 fontsize=11, fontweight="bold")
-
     x = np.arange(len(RACE_GROUPS))
     w = 0.2
-    for i, label in enumerate(labels):
-        sub  = summary[summary["model_label"] == label]
-        vals = []
+
+    # ── Build intersection-based stats per model per race ─────────────────────
+    intersection_rows = []
+    for label in labels:
+        pct_col  = f"{label}_pct"
+        flag_col = f"{label}_high_risk"
+        if pct_col not in base.columns:
+            continue
         for r in RACE_GROUPS:
-            row = sub[sub["race"] == r]
-            vals.append(float(row["mean_score_percentile"].values[0])
-                        if len(row) > 0 else np.nan)
+            sub = base[(base["race"] == r) & base[pct_col].notna()]
+            if len(sub) == 0:
+                continue
+            intersection_rows.append({
+                "model_label":           label,
+                "race":                  r,
+                "n":                     len(sub),
+                "mean_score_percentile": round(float(sub[pct_col].mean()), 4),
+                "pct_high_risk":         round(float(sub[flag_col].mean()), 4)
+                                         if flag_col in sub.columns else None,
+            })
+    inter_df = pd.DataFrame(intersection_rows)
+    inter_df.to_csv(f"{OUTPUT_DIR}/race_comparison_{run_label}.csv", index=False)
+    print(f"  ✓ race_comparison_{run_label}.csv  (intersection-based)")
+
+    # ── Build full-cohort stats from race subgroup CSVs ───────────────────────
+    all_rows = []
+    for label, df in race_dfs.items():
+        df = df.copy(); df["model_label"] = label
+        all_rows.append(df)
+    full_df = pd.concat(all_rows, ignore_index=True)
+    full_df["race"] = full_df["race"].str.strip()
+    full_df = full_df[full_df["race"].isin(RACE_GROUPS)].copy()
+
+    def _bar_plot(df, pct_col, hr_col, title_suffix, fname, note):
+        """Generic helper for plots 4, 5, 4b, 5b."""
+        return df, pct_col, hr_col, title_suffix, fname, note
+
+    # ── Plot 4: Mean percentile — INTERSECTION ────────────────────────────────
+    fig, ax = plt.subplots(figsize=(11, 6), facecolor=BG)
+    fig.suptitle(
+        f"Mean Risk Percentile by Race Group — Intersection Cohort\n"
+        f"{run_label.replace('_',' ').title()}  |  n={n_intersection:,} (all models, same patients)",
+        fontsize=11, fontweight="bold"
+    )
+    for i, label in enumerate(labels):
+        sub  = inter_df[inter_df["model_label"] == label]
+        vals = [float(sub[sub["race"]==r]["mean_score_percentile"].values[0])
+                if len(sub[sub["race"]==r]) > 0 else np.nan for r in RACE_GROUPS]
         offset = (i - len(labels)/2 + 0.5) * w
         ax.bar(x + offset, vals, width=w,
-               color=MODEL_COLORS[label], edgecolor="white", alpha=0.85,
-               label=label)
+               color=MODEL_COLORS[label], edgecolor="white", alpha=0.85, label=label)
         for xi, v in zip(x + offset, vals):
             if not np.isnan(v):
                 ax.text(xi, v + 0.5, f"{v:.1f}", ha="center", fontsize=7)
-
     ax.axhline(50, color="black", lw=1.2, ls="--", alpha=0.4,
                label="Expected (50th pct = cohort average)")
     ax.set_xticks(x)
@@ -454,29 +448,25 @@ def race_comparison(race_dfs):
     ax.set_ylim(0, 80)
     ax.legend(fontsize=8, bbox_to_anchor=(1.01, 1), loc="upper left")
     plt.tight_layout()
-    _save(fig, "4_race_mean_percentile")
+    _save(fig, "4_race_mean_percentile_intersection", run_label)
 
-    # ── Plot 5: Proportion high-risk by race ──────────────────────────────────
+    # ── Plot 5: Pct high-risk — INTERSECTION ──────────────────────────────────
     fig, ax = plt.subplots(figsize=(11, 6), facecolor=BG)
-    fig.suptitle("Proportion High-Risk by Race Group — All DQ Dimensions\n"
-                 "High-risk = score_percentile ≥ 90 within each model",
-                 fontsize=11, fontweight="bold")
-
+    fig.suptitle(
+        f"Proportion High-Risk by Race Group — Intersection Cohort\n"
+        f"{run_label.replace('_',' ').title()}  |  n={n_intersection:,} (all models, same patients)",
+        fontsize=11, fontweight="bold"
+    )
     for i, label in enumerate(labels):
-        sub  = summary[summary["model_label"] == label]
-        vals = []
-        for r in RACE_GROUPS:
-            row = sub[sub["race"] == r]
-            vals.append(float(row["pct_high_risk"].values[0])
-                        if len(row) > 0 else np.nan)
+        sub  = inter_df[inter_df["model_label"] == label]
+        vals = [float(sub[sub["race"]==r]["pct_high_risk"].values[0])
+                if len(sub[sub["race"]==r]) > 0 else np.nan for r in RACE_GROUPS]
         offset = (i - len(labels)/2 + 0.5) * w
         ax.bar(x + offset, vals, width=w,
-               color=MODEL_COLORS[label], edgecolor="white", alpha=0.85,
-               label=label)
+               color=MODEL_COLORS[label], edgecolor="white", alpha=0.85, label=label)
         for xi, v in zip(x + offset, vals):
             if not np.isnan(v):
                 ax.text(xi, v + 0.002, f"{v:.1%}", ha="center", fontsize=7)
-
     ax.axhline(0.10, color="black", lw=1.2, ls="--", alpha=0.4,
                label="Expected rate (10%)")
     ax.set_xticks(x)
@@ -484,40 +474,96 @@ def race_comparison(race_dfs):
     ax.set_ylabel("Proportion High-Risk")
     ax.legend(fontsize=8, bbox_to_anchor=(1.01, 1), loc="upper left")
     plt.tight_layout()
-    _save(fig, "5_race_pct_high_risk")
+    _save(fig, "5_race_pct_high_risk_intersection", run_label)
 
-    return summary
+    # ── Plot 4b: Mean percentile — FULL COHORT ────────────────────────────────
+    fig, ax = plt.subplots(figsize=(11, 6), facecolor=BG)
+    fig.suptitle(
+        f"Mean Risk Percentile by Race Group — Full Model Cohorts\n"
+        f"{run_label.replace('_',' ').title()}  |  Each model evaluated on its own full cohort (n varies)",
+        fontsize=11, fontweight="bold"
+    )
+    for i, label in enumerate(labels):
+        sub  = full_df[full_df["model_label"] == label]
+        vals = [float(sub[sub["race"]==r]["mean_score_percentile"].values[0])
+                if len(sub[sub["race"]==r]) > 0 else np.nan for r in RACE_GROUPS]
+        offset = (i - len(labels)/2 + 0.5) * w
+        ax.bar(x + offset, vals, width=w,
+               color=MODEL_COLORS[label], edgecolor="white", alpha=0.85, label=label)
+        for xi, v in zip(x + offset, vals):
+            if not np.isnan(v):
+                ax.text(xi, v + 0.5, f"{v:.1f}", ha="center", fontsize=7)
+    ax.axhline(50, color="black", lw=1.2, ls="--", alpha=0.4,
+               label="Expected (50th pct = cohort average)")
+    ax.set_xticks(x)
+    ax.set_xticklabels([r.replace(" or ", "\nor ") for r in RACE_GROUPS], fontsize=9)
+    ax.set_ylabel("Mean Risk Percentile (0–100)")
+    ax.set_ylim(0, 80)
+    ax.legend(fontsize=8, bbox_to_anchor=(1.01, 1), loc="upper left")
+    plt.tight_layout()
+    _save(fig, "4b_race_mean_percentile_full_cohort", run_label)
+
+    # ── Plot 5b: Pct high-risk — FULL COHORT ─────────────────────────────────
+    fig, ax = plt.subplots(figsize=(11, 6), facecolor=BG)
+    fig.suptitle(
+        f"Proportion High-Risk by Race Group — Full Model Cohorts\n"
+        f"{run_label.replace('_',' ').title()}  |  Each model evaluated on its own full cohort (n varies)",
+        fontsize=11, fontweight="bold"
+    )
+    for i, label in enumerate(labels):
+        sub  = full_df[full_df["model_label"] == label]
+        vals = [float(sub[sub["race"]==r]["pct_high_risk"].values[0])
+                if len(sub[sub["race"]==r]) > 0 else np.nan for r in RACE_GROUPS]
+        offset = (i - len(labels)/2 + 0.5) * w
+        ax.bar(x + offset, vals, width=w,
+               color=MODEL_COLORS[label], edgecolor="white", alpha=0.85, label=label)
+        for xi, v in zip(x + offset, vals):
+            if not np.isnan(v):
+                ax.text(xi, v + 0.002, f"{v:.1%}", ha="center", fontsize=7)
+    ax.axhline(0.10, color="black", lw=1.2, ls="--", alpha=0.4,
+               label="Expected rate (10%)")
+    ax.set_xticks(x)
+    ax.set_xticklabels([r.replace(" or ", "\nor ") for r in RACE_GROUPS], fontsize=9)
+    ax.set_ylabel("Proportion High-Risk")
+    ax.legend(fontsize=8, bbox_to_anchor=(1.01, 1), loc="upper left")
+    plt.tight_layout()
+    _save(fig, "5b_race_pct_high_risk_full_cohort", run_label)
+
+    return inter_df
 
 
 # =============================================================================
 # MAIN
 # =============================================================================
-def main():
-    patient_dfs = load_patient_data()
-    race_dfs    = load_race_data()
+def run_analysis(models, run_label):
+    print(f"\n{'#' * 60}")
+    print(f"  RUNNING: {run_label.upper().replace('_', ' ')}")
+    print(f"{'#' * 60}")
+
+    patient_dfs = load_patient_data(models)
+    race_dfs    = load_race_data(models)
 
     if len(patient_dfs) < 2:
-        print("⚠ Need at least 2 models for integration analysis. Check input files.")
+        print(f"⚠ Need at least 2 models. Check input files for {run_label}.")
         return
 
+    os.makedirs(f"{OUTPUT_DIR}/{run_label}", exist_ok=True)
+
     filtered, common_ids = build_intersection(patient_dfs)
-    base                 = patient_overlap(filtered, common_ids)
-    r_matrix, labels     = spearman_matrix(base, filtered)
-    plot_overlap(base, filtered)
-    race_summary         = race_comparison(race_dfs)
+    base                 = patient_overlap(filtered, common_ids, run_label)
+    spearman_matrix(base, filtered, run_label)
+    plot_overlap(base, filtered, run_label)
+    race_comparison(race_dfs, base, run_label)
+
+
+def main():
+    run_analysis(ALL_MODELS,    "all_models")
+    run_analysis(NO_COCI_MODELS, "no_coci")
 
     print(f"\n{'=' * 60}")
-    print(f"✓ Integration analysis complete")
-    print(f"  Outputs → {OUTPUT_DIR}/")
-    print(f"\n  Files:")
-    print(f"    patient_overlap_summary.csv")
-    print(f"    spearman_correlation_matrix.csv")
-    print(f"    race_comparison_summary.csv")
-    print(f"    plots/1_high_risk_overlap_counts.png")
-    print(f"    plots/2_high_risk_overlap_by_race.png")
-    print(f"    plots/3_spearman_correlation_heatmap.png")
-    print(f"    plots/4_race_mean_percentile.png")
-    print(f"    plots/5_race_pct_high_risk.png")
+    print(f"✓ Both integration analyses complete")
+    print(f"  all_models/ → {OUTPUT_DIR}/all_models/")
+    print(f"  no_coci/    → {OUTPUT_DIR}/no_coci/")
 
 
 if __name__ == "__main__":

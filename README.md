@@ -97,6 +97,15 @@ project/
 │   ├── integration/                   ← Cross-model integration outputs
 │   │   ├── completeness_patient_risk.csv
 │   │   └── completeness_race_subgroup.csv
+│   ├── integration_output/           ← dq_integration_analysis.py outputs
+│   │   ├── all_models/               ← 7 plots (4 models)
+│   │   ├── no_coci/                  ← 7 plots (3 models)
+│   │   ├── patient_overlap_all_models.csv
+│   │   ├── patient_overlap_no_coci.csv
+│   │   ├── spearman_all_models.csv
+│   │   ├── spearman_no_coci.csv
+│   │   ├── race_comparison_all_models.csv
+│   │   └── race_comparison_no_coci.csv
 │   └── reports/
 │
 └── flagged_for_filtering/             ← Data quality audit logs
@@ -110,9 +119,9 @@ project/
 
 Two R scripts must be run first in an R environment connected to the OMOP database:
 
-1. **Data Set Creation Public.Rmd** — queries the OMOP tables with all inclusion filters applied in SQL (birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit), producing a pre-filtered random sample of 30,000 patients.
+1. **patient_selection_filtered.R** — queries the OMOP `person` and `visit_occurrence` tables with all inclusion filters applied in SQL (birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit), producing a pre-filtered random sample of 30,000 patients. Writes `raw_data_tables/patient_selection.csv`.
 
-2. **Charlson Comorbidity Public.Rmd** — computes Charlson Comorbidity Index scores from `condition_occurrence` using concept ancestry, restricted to the patients in `patient_selection.csv`. Produces:
+2. **charlson_scoring.R** — computes Charlson Comorbidity Index scores from `condition_occurrence` using concept ancestry, restricted to the patients in `patient_selection.csv`. Produces:
    - `raw_data_tables/charlson_scores_per_person.csv`
    - `raw_data_tables/charlson_scores_per_person_timeline.csv`
 
@@ -176,12 +185,12 @@ RUN_CHART_REVIEW         = False  # Step 10 — not used (see validation note)
 
 ## Pipeline Steps in Detail
 
-### Pre-pipeline: Data Set Creation Public.Rmd
-Queries OMOP tables to produce a pre-filtered random sample of 30,000 patients. Inclusion filters applied in SQL: birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit. Random seed: `setseed(0.42)`. Writes `raw_data_tables/patient_selection.csv` and other raw data tables.
+### Pre-pipeline: patient_selection_filtered.R
+Queries OMOP tables to produce a pre-filtered random sample of 30,000 patients. Inclusion filters applied in SQL: birth date present, ≥2 visits, visit span ≥1 year, age ≥18 at first visit. Random seed: `setseed(0.42)`. Writes `raw_data_tables/patient_selection.csv`.
 
 ---
 
-### Pre-pipeline: Charleson Comorbidity Public.Rmd
+### Pre-pipeline: charlson_scoring.R
 Computes Charlson Comorbidity Index scores from the OMOP `condition_occurrence` table using concept ancestry, restricted to patients in `patient_selection.csv`. Applies standard post-scoring exclusion rules. Writes scores and a diagnosis timeline with first diagnosis dates per patient.
 
 ---
@@ -312,6 +321,66 @@ Primary clinical validation and diabetes stratification.
 
 ### Step 10 — chart_review_roster.py *(not used)*
 Not used in this study. The rule-based concordance analysis in Step 9 serves as the primary clinical validation. Chart review was considered but the rule-based approach is more rigorous and scalable for this study design.
+
+---
+
+### Cross-Model Integration — completeness_integration_output.py + dq_integration_analysis.py
+
+Two-step process for combining completeness findings with outputs from the plausibility (neural network) and trajectory (Isolation Forest, COCI) groups into a unified cross-dimensional data quality analysis.
+
+**Step A — completeness_integration_output.py**
+
+Produces the completeness model's contribution to the cross-model integration in the standardized format agreed upon by all groups. Reads from `outputs/analysis/results/patient_results.csv` and outputs two files to `outputs/integration/`:
+
+- `completeness_patient_risk.csv` — one row per patient with `person_id`, `model`, `score_percentile` (inverted so higher = more anomalous: `100 − gap_percentile`), `is_high_risk` (1 if score_percentile ≥ 90), and `race`
+- `completeness_race_subgroup.csv` — one row per race group with mean/median score percentile, proportion high-risk, and n
+
+The inversion is required because the completeness gap is most negative for highest-risk patients, while all other models use higher scores to indicate higher risk. `score_percentile = 100 − gap_percentile` puts all models on the same scale.
+
+**Step B — dq_integration_analysis.py**
+
+Combines integration output files from all models and produces two sets of outputs:
+
+**Input files (place in `outputs/integration/`):**
+```
+completeness_patient_risk.csv
+plausibility_patient_risk_full.csv
+DG_temporal_timing_patient_risk.csv
+coci_patient_risk.csv
+completeness_race_subgroup.csv
+plausibility_race_subgroup_full.csv
+DG_temporal_timing_race_subgroup.csv
+coci_race_subgroup.csv
+```
+
+**Two analysis runs:**
+
+| Run | Models | Purpose |
+|---|---|---|
+| `all_models` | Completeness, Plausibility, Temporal Timing, COCI | Full 4-model comparison (restricted to COCI cohort intersection) |
+| `no_coci` | Completeness, Plausibility, Temporal Timing | 3-model comparison on larger intersection |
+
+Both runs are restricted to the intersection of patient IDs across all models in that run. The script prints whether the intersection matches the smallest model cohort as a sanity check.
+
+**Race label harmonization:** COCI uses shortened race labels (`"Black"`, `"Other"`) which are automatically normalized to the shared standard (`"Black or African American"`, `"Other Race"`). Race concept IDs are also supported.
+
+**Outputs per run (to `outputs/integration_output/{run_label}/`):**
+
+| Plot | Description |
+|---|---|
+| `1_high_risk_overlap_counts.png` | Distribution of how many models flag each patient (0 = none, 3/4 = all models) |
+| `2_high_risk_overlap_by_race.png` | Proportion high-risk by race group per model (intersection cohort) |
+| `3_spearman_correlation_heatmap.png` | Pairwise Spearman r between model risk percentiles (intersection cohort) |
+| `4_race_mean_percentile_intersection.png` | Mean risk percentile by race — intersection cohort (all models, same patients) |
+| `5_race_pct_high_risk_intersection.png` | Proportion high-risk by race — intersection cohort |
+| `4b_race_mean_percentile_full_cohort.png` | Mean risk percentile by race — each model's full cohort (n varies) |
+| `5b_race_pct_high_risk_full_cohort.png` | Proportion high-risk by race — each model's full cohort |
+
+CSVs: `patient_overlap_{run}.csv`, `spearman_{run}.csv`, `race_comparison_{run}.csv`
+
+**Interpreting the Spearman heatmap:** Each cell shows the Spearman rank correlation between two models' risk percentiles across the intersection cohort. r ≈ 0 means the models identify different patients as high-risk (independent failure modes). Negative r means models are inversely related. The reference line at 10% in bar charts represents the expected high-risk rate if race had no relationship to data quality — bars above 10% indicate that group is overrepresented in a model's high-risk tier.
+
+**Output:** `outputs/integration_output/`
 
 ---
 

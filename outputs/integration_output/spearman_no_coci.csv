@@ -1,0 +1,4 @@
+model_a,model_b,spearman_r,p_value,n
+Completeness,Plausibility,0.0775,0.0,16737
+Completeness,Temporal Timing,-0.0573,0.0,16737
+Plausibility,Temporal Timing,-0.043,0.0,16737

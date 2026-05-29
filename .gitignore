@@ -7,4 +7,6 @@ flagged_for_filtering/
 __pycache__/
 outputs/diabetes_analysis/diabetes_results.csv
 integration/
-outputs/integration_output/patient_overlap_summary.csv
+outputs/integration_output/patient_overlap_all_models.csv
+outputs/integration_output/patient_overlap_no_coci.csv
+

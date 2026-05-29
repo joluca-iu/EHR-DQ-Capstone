@@ -1,0 +1,17 @@
+model_label,race,n,mean_score_percentile,pct_high_risk
+Completeness,White,1192,50.992,0.1116
+Completeness,Black or African American,206,42.9873,0.1019
+Completeness,Other Race,59,55.7136,0.1017
+Completeness,Unknown,11,63.2236,0.1818
+Plausibility,White,1192,49.1183,0.0847
+Plausibility,Black or African American,206,57.8755,0.165
+Plausibility,Other Race,59,52.4576,0.1356
+Plausibility,Unknown,11,66.5483,0.1818
+Temporal Timing,White,1192,51.1225,0.0965
+Temporal Timing,Black or African American,206,49.7258,0.0874
+Temporal Timing,Other Race,59,53.5261,0.0678
+Temporal Timing,Unknown,11,54.3337,0.3636
+COCI,White,1192,48.8386,0.0763
+COCI,Black or African American,206,64.5809,0.233
+COCI,Other Race,59,47.7797,0.0678
+COCI,Unknown,11,55.99,0.2727
